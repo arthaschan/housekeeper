@@ -1,0 +1,1499 @@
+/* ============================================================
+   王炎 AI 工作站 · 前端（原生 JS，零构建）
+   结构：状态 → 工具 → 鉴权 → 路由 → 七个页面 → 弹窗
+   原则：所有服务端文本先转义再渲染 Markdown；权限由后端裁决，
+        前端只负责「该不该显示入口」，不承担安全职责。
+   ============================================================ */
+
+const S = {
+  token: localStorage.getItem('ws_token') || '',
+  user: null,
+  meta: null,
+  runtime: {},
+  booted: false,
+};
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+const can = (p) => !!S.user && (S.user.perms.includes('*') || S.user.perms.includes(p));
+
+/* ---------------- HTTP ---------------- */
+async function api(path, { method = 'GET', body, raw } = {}) {
+  const headers = {};
+  if (S.token) headers['X-WS-Token'] = S.token;
+  if (body && !raw) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path, {
+    method, headers, body: raw ? body : (body ? JSON.stringify(body) : undefined),
+  });
+  if (res.status === 401) {
+    S.token = ''; localStorage.removeItem('ws_token');
+    if (S.booted) { S.booted = false; showLogin(); }
+    throw new Error('未登录或登录已过期');
+  }
+  const ct = res.headers.get('content-type') || '';
+  const data = ct.includes('application/json') ? await res.json() : await res.text();
+  if (!res.ok) {
+    const detail = (data && data.detail) || (typeof data === 'string' ? data : '请求失败');
+    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+  }
+  return data;
+}
+
+let toastTimer;
+function toast(msg, isErr = false) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.className = 'toast' + (isErr ? ' err' : '');
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+/* ---------------- 时间 ---------------- */
+const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+const pad = (n) => String(n).padStart(2, '0');
+const fmtDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fmtTime = (iso) => (iso || '').slice(11, 16);
+const fmtDateCN = (s) => {
+  if (!s) return '—';
+  const d = new Date(s.length <= 10 ? s + 'T00:00:00' : s);
+  if (Number.isNaN(d.getTime())) return s;
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+};
+const fmtDateTime = (s) => {
+  if (!s) return '—';
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const dayLabel = (iso) => {
+  const d = new Date(iso);
+  return `周${WEEK[d.getDay()]}`;
+};
+function weekStart(base = new Date()) {
+  const d = new Date(base);
+  const day = d.getDay() || 7;
+  d.setDate(d.getDate() - day + 1);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+function addDays(d, n) {
+  const x = new Date(d); x.setDate(x.getDate() + n); return x;
+}
+
+/* ---------------- Markdown（够用即止） ---------------- */
+function inlineMd(s) {
+  return s
+    .replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
+}
+
+function md(src) {
+  const lines = esc(src || '').replace(/\r/g, '').split('\n');
+  const out = [];
+  let i = 0;
+  let listType = null;
+  let listItems = [];
+
+  const flushList = () => {
+    if (!listType) return;
+    out.push(`<${listType}>` + listItems.map((x) => `<li>${inlineMd(x)}</li>`).join('') + `</${listType}>`);
+    listType = null; listItems = [];
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const t = line.trim();
+
+    if (!t) { flushList(); i += 1; continue; }
+
+    // 表格
+    if (t.startsWith('|') && lines[i + 1] && /^\|[\s:\-|]+\|$/.test(lines[i + 1].trim())) {
+      flushList();
+      const cells = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      const head = cells(t);
+      i += 2;
+      let body = '';
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        body += '<tr>' + cells(lines[i]).map((c) => `<td>${inlineMd(c)}</td>`).join('') + '</tr>';
+        i += 1;
+      }
+      out.push(`<table><thead><tr>${head.map((c) => `<th>${inlineMd(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`);
+      continue;
+    }
+
+    const heading = t.match(/^(#{1,4})\s+(.*)$/);
+    if (heading) {
+      flushList();
+      const lv = heading[1].length;
+      out.push(`<h${lv}>${inlineMd(heading[2])}</h${lv}>`);
+      i += 1; continue;
+    }
+
+    if (/^(-{3,}|\*{3,})$/.test(t)) { flushList(); out.push('<hr>'); i += 1; continue; }
+
+    if (t.startsWith('&gt;')) {
+      flushList();
+      const buf = [];
+      while (i < lines.length && lines[i].trim().startsWith('&gt;')) {
+        buf.push(lines[i].trim().replace(/^&gt;\s?/, ''));
+        i += 1;
+      }
+      out.push(`<blockquote>${inlineMd(buf.join('<br>'))}</blockquote>`);
+      continue;
+    }
+
+    const ol = t.match(/^\d+[.、]\s+(.*)$/);
+    const ul = t.match(/^[-*]\s+(.*)$/);
+    if (ol || ul) {
+      const want = ol ? 'ol' : 'ul';
+      if (listType !== want) { flushList(); listType = want; }
+      let text = (ol ? ol[1] : ul[1]);
+      const cb = text.match(/^\[( |x)\]\s*(.*)$/);
+      if (cb) text = `${cb[1] === 'x' ? '☑' : '☐'} ${cb[2]}`;
+      listItems.push(text);
+      i += 1; continue;
+    }
+
+    // 列表项的续行（原文里为对齐而缩进），并入上一条，不要打断编号
+    if (listType && listItems.length) {
+      listItems[listItems.length - 1] += t;
+      i += 1; continue;
+    }
+
+    flushList();
+    const buf = [];
+    while (i < lines.length) {
+      const n = lines[i].trim();
+      if (!n || n.startsWith('|') || /^#{1,4}\s/.test(n) || n.startsWith('&gt;') ||
+          /^([-*]|\d+[.、])\s+/.test(n) || /^(-{3,}|\*{3,})$/.test(n)) break;
+      buf.push(n);
+      i += 1;
+    }
+    out.push(`<p>${inlineMd(buf.join('<br>'))}</p>`);
+  }
+  flushList();
+  return out.join('\n');
+}
+
+/* ---------------- 登录 ---------------- */
+async function loadMeta() {
+  try {
+    S.meta = await api('/api/meta');
+    S.runtime = S.meta.runtime || {};
+    $('#demoList').innerHTML = (S.meta.demo_accounts || []).map((a) => `
+      <button class="demo" data-account="${esc(a.account)}">
+        <b>${esc(a.name)} · ${esc(a.role)}</b><span>${esc(a.account)}</span>
+      </button>`).join('');
+    document.querySelectorAll('.demo').forEach((b) => {
+      b.onclick = () => {
+        $('#account').value = b.dataset.account;
+        $('#password').value = '123456';
+        login();
+      };
+    });
+  } catch (e) { /* 元信息失败不阻塞登录 */ }
+}
+
+function showLogin() {
+  $('#app').hidden = true;
+  $('#login').hidden = false;
+}
+
+async function login() {
+  const btn = $('#loginBtn');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/auth/login', {
+      method: 'POST',
+      body: {
+        tenant: $('#tenant').value.trim(),
+        account: $('#account').value.trim(),
+        password: $('#password').value,
+      },
+    });
+    S.token = res.token;
+    localStorage.setItem('ws_token', res.token);
+    S.user = res.user;
+    S.runtime = res.runtime || {};
+    boot();
+  } catch (e) {
+    toast(e.message, true);
+  } finally { btn.disabled = false; }
+}
+
+function logout() {
+  api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  S.token = ''; S.user = null;
+  localStorage.removeItem('ws_token');
+  showLogin();
+}
+
+/* ---------------- 导航与路由 ---------------- */
+const NAV = [
+  { group: '我的工作', items: [
+    { id: 'workbench', label: '工作台', icon: '◫' },
+    { id: 'schedule', label: '日程任务', icon: '▤', perm: 'schedule.write' },
+  ] },
+  { group: '业务模块', items: [
+    { id: 'proposal', label: '保险方案', icon: '◈', perm: 'proposal.read' },
+    { id: 'kb', label: '培训知识库', icon: '❑', perm: 'kb.read' },
+    { id: 'intel', label: '金融情报', icon: '◉', perm: 'intel.read' },
+  ] },
+  { group: '管理', items: [
+    { id: 'admin', label: '管理后台', icon: '⚙', perm: 'admin.all' },
+  ] },
+];
+
+const TITLES = {
+  workbench: ['工作台', '今天要做什么，一眼看清'],
+  schedule: ['日程任务', '自己的时间自己管，全员日程由秘书与领导发布'],
+  proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
+  kb: ['培训知识库', '问讲义里的事，答案带出处；查不到就直说'],
+  intel: ['金融情报', '来源可点开，口径要写清，审核后才发布'],
+  admin: ['管理后台', '账号、角色、模型密钥与审计'],
+};
+
+function renderNav(active) {
+  $('#nav').innerHTML = NAV.map((g) => {
+    const items = g.items.filter((it) => !it.perm || can(it.perm));
+    if (!items.length) return '';
+    return `<div class="nav-group">${esc(g.group)}</div>` + items.map((it) => `
+      <a class="${it.id === active ? 'active' : ''}" data-go="#/${it.id}">
+        <span class="ico">${it.icon}</span><span>${esc(it.label)}</span>
+      </a>`).join('');
+  }).join('');
+  document.querySelectorAll('[data-go]').forEach((a) => {
+    a.onclick = () => { location.hash = a.dataset.go; };
+  });
+}
+
+function setHeader(id, crumb = '') {
+  const [title, sub] = TITLES[id] || ['工作台', ''];
+  $('#pageTitle').textContent = title;
+  $('#pageCrumb').textContent = crumb || sub;
+  renderNav(id);
+}
+
+function route() {
+  if (!S.user) return;
+  const hash = (location.hash || '#/workbench').replace(/^#\//, '');
+  const [page, arg] = hash.split('/');
+  const page_ = ['workbench', 'proposal', 'kb', 'intel', 'schedule', 'admin'].includes(page)
+    ? page : 'workbench';
+  setHeader(page_);
+  const fn = {
+    workbench: pageWorkbench,
+    proposal: pageProposal,
+    kb: pageKb,
+    intel: pageIntel,
+    schedule: pageSchedule,
+    admin: pageAdmin,
+  }[page_];
+  fn(arg);
+}
+
+function loading(text = '加载中…') {
+  $('#page').innerHTML = `<div class="empty"><b>${esc(text)}</b></div>`;
+}
+
+/* ---------------- 弹窗 ---------------- */
+function openModal(html, { wide = false } = {}) {
+  $('#modalBody').className = 'modal' + (wide ? ' wide' : '');
+  $('#modalBody').innerHTML = html;
+  $('#modal').hidden = false;
+  $('#modalBody').querySelectorAll('[data-close]').forEach((b) => {
+    b.onclick = closeModal;
+  });
+}
+function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = ''; }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+/* ---------------- 工作台 ---------------- */
+async function pageWorkbench() {
+  loading('正在取今天的安排…');
+  let d;
+  try { d = await api('/api/workbench'); } catch (e) { return errorPage(e); }
+
+  const st = d.stats || {};
+  const llmLocal = (d.runtime || {}).llm !== 'real';
+  const events = d.events_today || [];
+  const tasks = d.tasks || [];
+
+  $('#page').innerHTML = `
+    <div class="hero">
+      <div>
+        <h2>${esc(d.greeting)}</h2>
+        <p>${esc(fmtDateCN(d.today))} · ${esc(dayLabel(d.today + 'T09:00:00'))}　今天有 ${events.length} 项日程、${st.task_open || 0} 件待办。</p>
+      </div>
+      <div class="spacer"></div>
+      <span class="badge ${llmLocal ? '' : 'ok'}"><i class="dot-live"></i>${llmLocal ? '本地引擎 · 未接大模型' : '大模型已接入'}</span>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat"><div class="k">今日日程</div><div class="v">${events.length}<small>项</small></div></div>
+      <div class="stat"><div class="k">待办</div><div class="v">${st.task_open || 0}<small>件</small></div></div>
+      <div class="stat"><div class="k">知识库条目</div><div class="v">${(st.training || {}).docs || 0}<small>篇 / ${(st.training || {}).chunks || 0} 段</small></div></div>
+      <div class="stat"><div class="k">方案</div><div class="v">${st.proposal_total || 0}<small>份</small></div></div>
+    </div>
+
+    <div class="wb-grid">
+      <div class="col" style="gap:18px">
+        <section class="card">
+          <div class="card-h">
+            <h2>今日日程</h2><span class="sub">${esc(fmtDateCN(d.today))}</span>
+            <div class="spacer"></div>
+            <button class="btn sm ghost" data-go2="#/schedule">打开日程</button>
+          </div>
+          <div class="card-b" id="wbEvents"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h2>待办</h2><span class="sub">按优先级与截止日排序</span>
+            <div class="spacer"></div><span class="badge">${tasks.length} 件</span></div>
+          <div class="card-b" id="wbTasks"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h2>最近产出</h2><span class="sub">方案与情报</span></div>
+          <div class="card-b">
+            <div class="col" style="gap:10px">
+              ${(d.proposals || []).map((p) => `
+                <div class="row" style="gap:10px">
+                  <span class="badge ${p.status === 'approved' ? 'ok' : 'warn'}">${statusLabel(p.status)}</span>
+                  <a href="#/proposal/${esc(p.id)}" style="font-size:13px">${esc(p.title)}</a>
+                  <div class="spacer"></div>
+                  <span class="tiny muted">${esc(fmtDateTime(p.updated_at))}</span>
+                </div>`).join('') || '<p class="muted small">还没有方案。到「保险方案」新建第一份草稿。</p>'}
+              ${(d.briefs || []).map((b) => `
+                <div class="row" style="gap:10px">
+                  <span class="badge navy">情报</span>
+                  <a href="#/intel/${esc(b.id)}" style="font-size:13px">${esc(b.title)}</a>
+                  <div class="spacer"></div>
+                  <span class="tiny muted">${esc(b.brief_date)}</span>
+                </div>`).join('')}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="card" style="position:sticky;top:92px">
+        <div class="card-h"><h2>AI 助手</h2><span class="sub">只答讲义里有的</span></div>
+        <div class="chat">
+          <div class="chat-log" id="wbLog">
+            <div class="msg ai">
+              <div class="who">助手</div>
+              可以问我培训资料里的做法。比如「客户说怕锁太久怎么回应」，我会给出讲义原文的表述并标出处；找不到依据时会直接说找不到。
+            </div>
+          </div>
+          <div class="suggest">
+            <button data-q="客户说怕锁太久，孩子要买房，怎么回应">怕锁太久</button>
+            <button data-q="分红以后不一定有，怎么讲">分红不确定</button>
+            <button data-q="高净值客户第一次见面问什么">高净值首访</button>
+          </div>
+          <form class="chat-form" id="wbForm">
+            <textarea id="wbQ" placeholder="问一个客户场景，或一句讲义里的做法…"></textarea>
+            <button class="btn primary" type="submit">发送</button>
+          </form>
+        </div>
+      </section>
+    </div>`;
+
+  // 日程时间线
+  const box = $('#wbEvents');
+  if (!events.length) {
+    box.innerHTML = '<p class="muted small">今天没有安排。可以在右侧问助手，或到日程里排期。</p>';
+  } else {
+    box.innerHTML = `<div class="timeline">${events.map((e) => `
+      <div class="tl-item">
+        <div class="tl-time">${esc(fmtTime(e.starts_at))}</div>
+        <div class="tl-bar ${e.visibility === 'company' ? 'gold' : (e.is_mine ? 'navy' : '')}"></div>
+        <div class="tl-body">
+          <b>${esc(e.title)}</b>
+          <div class="tl-meta">
+            <span>${esc(e.owner_name || '')}</span>
+            ${e.visibility === 'company' ? '<span class="badge gold">已发布</span>' : ''}
+            ${e.location ? `<span>${esc(e.location)}</span>` : ''}
+            <span>${esc(fmtTime(e.starts_at))}–${esc(fmtTime(e.ends_at))}</span>
+          </div>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+
+  // 待办
+  const tbox = $('#wbTasks');
+  if (!tasks.length) {
+    tbox.innerHTML = '<p class="muted small">没有未完成的任务。</p>';
+  } else {
+    tbox.innerHTML = `<div class="tasklist">${tasks.map((t) => `
+      <div class="task">
+        <div class="check" data-task="${esc(t.id)}">✓</div>
+        <div style="flex:1">
+          <div class="t-title">${esc(t.title)}</div>
+          <div class="t-meta">
+            <span class="badge ${t.priority === 'high' ? 'danger' : ''}">${t.priority === 'high' ? '优先' : '常规'}</span>
+            <span>${esc(t.owner_name || '')}</span>
+            ${t.due_date ? `<span>截止 ${esc(t.due_date)}</span>` : ''}
+          </div>
+        </div>
+      </div>`).join('')}</div>`;
+    tbox.querySelectorAll('[data-task]').forEach((el) => {
+      el.onclick = async () => {
+        try { await api(`/api/schedule/tasks/${el.dataset.task}/toggle`, { method: 'POST' }); pageWorkbench(); }
+        catch (e) { toast(e.message, true); }
+      };
+    });
+  }
+
+  document.querySelectorAll('[data-go2]').forEach((b) => { b.onclick = () => { location.hash = b.dataset.go2; }; });
+  document.querySelectorAll('[data-q]').forEach((b) => {
+    b.onclick = () => { $('#wbQ').value = b.dataset.q; $('#wbForm').requestSubmit(); };
+  });
+  bindChat($('#wbForm'), $('#wbQ'), $('#wbLog'));
+}
+
+function bindChat(form, input, log) {
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = '';
+    log.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(q)}</div>`);
+    const holder = document.createElement('div');
+    holder.className = 'msg ai';
+    holder.innerHTML = '<div class="who">助手</div><span class="muted">检索资料中…</span>';
+    log.appendChild(holder);
+    log.scrollTop = log.scrollHeight;
+    try {
+      const r = await api('/api/chat', { method: 'POST', body: { question: q } });
+      holder.className = 'msg ai' + (r.refused ? ' refused' : '');
+      holder.innerHTML = renderAnswer(r);
+    } catch (e) {
+      holder.innerHTML = `<div class="who">助手</div><span style="color:var(--danger)">${esc(e.message)}</span>`;
+    }
+    log.scrollTop = log.scrollHeight;
+  };
+}
+
+function renderAnswer(r) {
+  const conf = Math.round((r.confidence || 0) * 100);
+  const cites = (r.citations || []).map((c) => `
+    <div class="cite"><span class="n">[${c.index}]</span>
+      <span>${esc(c.title)}${c.heading ? ' · ' + esc(c.heading) : ''}</span></div>`).join('');
+  return `
+    <div class="who">助手 <span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : '已给依据'}</span></div>
+    <div>${md(r.answer)}</div>
+    ${cites ? `<div class="cites">${cites}</div>` : ''}
+    <div class="conf"><span>相关度 ${conf}%</span><span class="bar"><i style="width:${Math.min(100, conf)}%"></i></span>
+      <span>${esc(r.model || '')}</span></div>`;
+}
+
+/* ---------------- 培训知识库 ---------------- */
+async function pageKb() {
+  const manage = can('kb.manage');
+  loading('加载知识库…');
+  let data;
+  try { data = await api('/api/kb/docs'); } catch (e) { return errorPage(e); }
+
+  $('#page').innerHTML = `
+    <div class="kb-grid">
+      <section class="card">
+        <div class="card-h"><h2>问培训资料</h2><span class="sub">答案来自已导入的讲义，带出处</span>
+          <div class="spacer"></div><span class="badge">${(data.stats.training || {}).docs || 0} 篇 · ${(data.stats.training || {}).chunks || 0} 段</span></div>
+        <div class="chat">
+          <div class="chat-log" id="kbLog" style="max-height:520px">
+            <div class="msg ai"><div class="who">助手</div>
+              我读过的资料包括 MDRT 冲刺营讲义、王炎培训方法与话术、团队课件。问做法、问话术、问异议处理都可以；
+              问到资料外的内容，我会说「找不到依据」。
+            </div>
+          </div>
+          <div class="suggest">
+            <button data-q="客户说投资可能赚得更多，怎么回应">投资更高收益</button>
+            <button data-q="储蓄险的保证与非保证利益怎么讲">保证与非保证</button>
+            <button data-q="新人第一堂课应该交付什么">新人第一课</button>
+          </div>
+          <form class="chat-form" id="kbForm">
+            <textarea id="kbQ" placeholder="例如：客户问「到退休时香港的钱还能汇回内地吗」怎么答？"></textarea>
+            <button class="btn primary" type="submit">提问</button>
+          </form>
+        </div>
+      </section>
+
+      <div class="col" style="gap:18px">
+        ${manage ? `
+        <section class="card">
+          <div class="card-h"><h2>导入资料</h2><span class="sub">仅管理员</span></div>
+          <div class="card-b">
+            <div class="drop" id="drop">点击选择或拖入文件<br><span class="tiny muted">支持 PDF / PPTX / DOCX / MD / TXT，单文件 ≤ 40MB</span></div>
+            <input type="file" id="fileInput" hidden accept=".pdf,.pptx,.docx,.md,.txt,.markdown">
+            <div class="form-note">扫描件取不出文字时会明确报错，不会假装入库。</div>
+            <button class="btn sm ghost" id="pasteBtn" style="margin-top:12px">粘贴纯文本入库</button>
+          </div>
+        </section>` : ''}
+
+        <section class="card">
+          <div class="card-h"><h2>已导入</h2><span class="sub">按时间倒序</span></div>
+          <div class="card-b" style="max-height:520px;overflow:auto" id="docList"></div>
+        </section>
+      </div>
+    </div>`;
+
+  const list = $('#docList');
+  const docs = data.docs || [];
+  list.innerHTML = docs.length ? docs.map((d) => `
+    <div class="doc-item">
+      <div class="file-ico">${esc((d.source_type || 'md').slice(0, 4))}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.5">${esc(d.title)}</div>
+        <div class="tiny muted">${esc(d.chunk_count)} 段 · ${esc(fmtDateCN(d.created_at))}
+          ${(d.tags || []).length ? ' · ' + d.tags.map((t) => esc(t)).join('、') : ''}</div>
+      </div>
+      ${manage ? `<button class="btn sm ghost" data-del="${esc(d.id)}">移除</button>` : ''}
+    </div>`).join('') : '<p class="muted small">还没有资料。上传课件或讲义后即可提问。</p>';
+
+  list.querySelectorAll('[data-del]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('从知识库移除这篇资料？原文文件不受影响。')) return;
+      try { await api(`/api/kb/docs/${b.dataset.del}`, { method: 'DELETE' }); toast('已移除'); pageKb(); }
+      catch (e) { toast(e.message, true); }
+    };
+  });
+
+  document.querySelectorAll('[data-q]').forEach((b) => {
+    b.onclick = () => { $('#kbQ').value = b.dataset.q; $('#kbForm').requestSubmit(); };
+  });
+  bindChat($('#kbForm'), $('#kbQ'), $('#kbLog'));
+  const pending = sessionStorage.getItem('pendingAsk');
+  if (pending) {
+    sessionStorage.removeItem('pendingAsk');
+    $('#kbQ').value = pending;
+    $('#kbForm').requestSubmit();
+  }
+
+  if (manage) {
+    const input = $('#fileInput');
+    const drop = $('#drop');
+    drop.onclick = () => input.click();
+    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = (e) => {
+      e.preventDefault(); drop.classList.remove('over');
+      if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+    };
+    input.onchange = () => { if (input.files[0]) uploadFile(input.files[0]); };
+    $('#pasteBtn').onclick = pasteModal;
+  }
+}
+
+async function uploadFile(file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('tags', '培训');
+  $('#drop').textContent = `正在解析 ${file.name}…`;
+  try {
+    const r = await api('/api/kb/upload', { method: 'POST', body: fd, raw: true });
+    toast(r.deduped ? '这篇资料已在库里，未重复入库' : `入库完成：${r.chunks} 段`);
+    pageKb();
+  } catch (e) {
+    toast(e.message, true);
+    $('#drop').innerHTML = '点击选择或拖入文件<br><span class="tiny muted">支持 PDF / PPTX / DOCX / MD / TXT</span>';
+  }
+}
+
+function pasteModal() {
+  openModal(`
+    <div class="modal-h"><h3>粘贴纯文本入库</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <label class="field"><span>标题</span><input id="mTitle" placeholder="例如：2026-12 新人陪访要点"></label>
+      <label class="field"><span>正文（支持 Markdown）</span><textarea id="mText" style="min-height:220px"></textarea></label>
+      <p class="form-note">入库前会自动脱敏手机号、身份证与邮箱。</p>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+      <button class="btn primary" id="mSave">入库</button></div>`);
+  $('#mSave').onclick = async () => {
+    try {
+      const r = await api('/api/kb/text', {
+        method: 'POST',
+        body: { title: $('#mTitle').value, text: $('#mText').value, tags: ['培训'] },
+      });
+      closeModal(); toast(`已入库：${r.chunks} 段`); pageKb();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ---------------- 保险方案 ---------------- */
+const GOAL_HINT = {
+  教育金: '用款年份决定期限，先问「最晚哪一年要用」',
+  退休现金流: '保证部分打底，非保证只作补充',
+  家庭保障: '保额优先于返还，先补收入中断',
+  传承安排: '先定给谁、何时给、是否有能力管',
+  储蓄增值: '先保后储，分红与保证分开讲',
+};
+
+async function pageProposal(pid) {
+  if (pid) return proposalDetail(pid);
+  loading('读取方案列表…');
+  let data;
+  try { data = await api('/api/proposals'); } catch (e) { return errorPage(e); }
+  const items = data.items || [];
+
+  $('#page').innerHTML = `
+    <div class="row" style="margin-bottom:16px">
+      <p class="muted small">方案是先「找相似」再「改写」，不是凭空生成。草稿须复核后才能给客户。</p>
+      <div class="spacer"></div>
+      <button class="btn primary" id="newBtn">＋ 新建方案</button>
+    </div>
+    <section class="card">
+      <div class="card-h"><h2>方案列表</h2><span class="sub">${can('proposal.review') ? '可查看全员方案' : '只显示我创建的方案'}</span></div>
+      <div class="card-b tight">
+        ${items.length ? `<table class="tbl">
+          <thead><tr><th>方案</th><th>创建人</th><th>状态</th><th>生成引擎</th><th>更新时间</th></tr></thead>
+          <tbody>${items.map((p) => `
+            <tr class="clickable" data-open="${esc(p.id)}">
+              <td><b>${esc(p.title)}</b></td>
+              <td>${esc(p.creator_name || '—')}</td>
+              <td><span class="badge ${p.status === 'approved' ? 'ok' : (p.status === 'review' ? 'warn' : '')}">${statusLabel(p.status)}</span></td>
+              <td class="muted tiny">${esc(p.model || 'local')}</td>
+              <td class="muted tiny">${esc(fmtDateTime(p.updated_at))}</td>
+            </tr>`).join('')}</tbody></table>`
+          : `<div class="empty"><b>还没有方案</b>点右上角「新建方案」，填客户条件后会先检索相似案例</div>`}
+      </div>
+    </section>`;
+
+  $('#newBtn').onclick = newProposalModal;
+  document.querySelectorAll('[data-open]').forEach((tr) => {
+    tr.onclick = () => { location.hash = `#/proposal/${tr.dataset.open}`; };
+  });
+}
+
+function newProposalModal() {
+  openModal(`
+    <div class="modal-h"><h3>新建方案</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <div class="hint" style="margin-bottom:14px">
+        <b>填写要点：</b>条件越具体，检索到的相似方案越准。用款年份与预算是必须项，
+        其余不确定的可以留空，草稿会把它们列进「待确认」。
+      </div>
+      <div class="form-grid">
+        <label class="field"><span>客户称呼</span><input id="f_name" placeholder="如：陈先生"></label>
+        <label class="field"><span>年龄</span><input id="f_age" type="number" min="18" max="80" placeholder="38"></label>
+        <label class="field"><span>性别</span><select id="f_gender"><option>男</option><option>女</option></select></label>
+        <label class="field"><span>家庭结构</span><input id="f_family" placeholder="已婚，1 孩 5 岁"></label>
+        <label class="field"><span>年缴预算（万元）</span><input id="f_budget" type="number" min="1" step="0.5" placeholder="8"></label>
+        <label class="field"><span>币种</span><input id="f_currency" value="人民币等值"></label>
+        <label class="field"><span>缴费年期</span><input id="f_pay" type="number" min="1" max="30" value="10"></label>
+        <label class="field"><span>距离用款（年）</span><input id="f_years" type="number" min="0" max="50" value="13"></label>
+        <label class="field"><span>主要目标</span><select id="f_goal">
+          <option>教育金</option><option>退休现金流</option><option>家庭保障</option><option>传承安排</option><option>储蓄增值</option>
+        </select></label>
+        <label class="field"><span>风险偏好</span><select id="f_risk"><option>稳健</option><option>平衡</option><option>进取</option></select></label>
+        <label class="field full"><span>现有保障</span><input id="f_existing" placeholder="如：公司团险，无个人重疾"></label>
+        <label class="field full"><span>客户原话 / 顾虑</span><input id="f_concerns" placeholder="如：怕锁太久，孩子要买房"></label>
+        <label class="field full"><span>方案标题（可留空）</span><input id="f_title" placeholder="留空则按「客户 · 目标方案」自动命名"></label>
+      </div>
+      <p class="form-note" id="goalHint">${esc(GOAL_HINT['教育金'])}</p>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+      <button class="btn primary" id="createBtn">检索相似案例并生成草稿</button></div>`, { wide: true });
+
+  $('#f_goal').onchange = (e) => { $('#goalHint').textContent = GOAL_HINT[e.target.value] || ''; };
+  $('#createBtn').onclick = async (ev) => {
+    const btn = ev.target;
+    btn.disabled = true; btn.textContent = '正在检索与生成…';
+    const profile = {
+      name: $('#f_name').value.trim(), age: Number($('#f_age').value) || '',
+      gender: $('#f_gender').value, family: $('#f_family').value.trim(),
+      budget: Number($('#f_budget').value) || '',
+      currency: $('#f_currency').value.trim(), pay_years: Number($('#f_pay').value) || '',
+      goal: $('#f_goal').value, years_to_use: Number($('#f_years').value) || '',
+      risk: $('#f_risk').value, existing: $('#f_existing').value.trim(),
+      concerns: $('#f_concerns').value.trim(),
+    };
+    try {
+      const r = await api('/api/proposals', {
+        method: 'POST', body: { title: $('#f_title').value.trim(), profile },
+      });
+      closeModal(); toast('草稿已生成，请逐条核对'); location.hash = `#/proposal/${r.id}`;
+    } catch (e) {
+      toast(e.message, true); btn.disabled = false; btn.textContent = '检索相似案例并生成草稿';
+    }
+  };
+}
+
+async function proposalDetail(pid) {
+  loading('打开方案…');
+  let p;
+  try { p = await api(`/api/proposals/${pid}`); } catch (e) { return errorPage(e); }
+  const c = p.client || {};
+  const editable = p.status !== 'approved' || can('proposal.manage');
+
+  $('#page').innerHTML = `
+    <div class="split">
+      <section class="card">
+        <div class="doc-head">
+          <h2>${esc(p.title)}</h2>
+          <div class="doc-meta">
+            <span class="badge ${p.status === 'approved' ? 'ok' : (p.status === 'review' ? 'warn' : '')}">${statusLabel(p.status)}</span>
+            <span class="tiny muted">创建人 ${esc(p.creator_name || '—')}</span>
+            <span class="tiny muted">更新 ${esc(fmtDateTime(p.updated_at))}</span>
+            <span class="badge">${esc(p.model || 'local')}</span>
+          </div>
+          <div class="doc-actions">
+            <button class="btn sm ghost" id="backBtn">← 返回列表</button>
+            ${editable ? '<button class="btn sm" id="editBtn">编辑正文</button>' : ''}
+            ${p.status === 'draft' && can('proposal.generate') ? '<button class="btn sm" id="submitBtn">提交复核</button>' : ''}
+            ${can('proposal.review') && p.status === 'review' ? '<button class="btn sm primary" id="approveBtn">复核通过</button>' : ''}
+            <button class="btn sm ghost" id="exportBtn">导出 Markdown</button>
+          </div>
+        </div>
+        <div class="doc-body" id="docBody"><div class="md">${mdNoTitle(p.content_md)}</div></div>
+      </section>
+
+      <div class="col" style="gap:14px">
+        <section class="card">
+          <div class="side-block"><h3>客户条件</h3>
+            <dl class="kv">
+              ${Object.entries({
+                称呼: c.name, 年龄: c.age, 家庭: c.family, 预算: c.budget ? c.budget + ' 万/年' : '',
+                目标: c.goal, 用款: c.years_to_use ? c.years_to_use + ' 年后' : '',
+                缴费: c.pay_years ? c.pay_years + ' 年' : '', 风险: c.risk,
+              }).filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
+            </dl>
+            ${c.concerns ? `<div class="hint" style="margin-top:12px">「${esc(c.concerns)}」</div>` : ''}
+          </div>
+          <div class="side-block"><h3>参考的相似方案</h3>
+            ${(p.refs || []).length ? p.refs.map((r) => `
+              <div class="ref-item"><b>${esc(r.title)}</b>
+                <span>${esc(r.heading || '')}</span>
+                <span class="score-pill">${Math.round((r.score || 0) * 100)}%</span></div>`).join('')
+              : '<p class="muted tiny">没有可比案例</p>'}
+            <p class="tiny muted" style="margin-top:8px">相似度只代表「值得先看」，不能直接套用。</p>
+          </div>
+          ${p.review_note ? `<div class="side-block"><h3>复核意见</h3><p class="small">${esc(p.review_note)}</p></div>` : ''}
+        </section>
+      </div>
+    </div>`;
+
+  $('#backBtn').onclick = () => { location.hash = '#/proposal'; };
+  $('#exportBtn').onclick = () => downloadMd(p.title + '.md', p.content_md);
+
+  const editBtn = $('#editBtn');
+  if (editBtn) {
+    editBtn.onclick = () => {
+      $('#docBody').innerHTML = `
+        <textarea class="editor" id="docEdit">${esc(p.content_md)}</textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" id="saveDoc">保存</button>
+          <button class="btn ghost" id="cancelDoc">取消</button>
+          <span class="tiny muted">保存后状态变为「待复核」</span>
+        </div>`;
+      $('#cancelDoc').onclick = () => proposalDetail(pid);
+      $('#saveDoc').onclick = async () => {
+        try {
+          await api(`/api/proposals/${pid}`, { method: 'PUT', body: { content: $('#docEdit').value } });
+          toast('已保存'); proposalDetail(pid);
+        } catch (e) { toast(e.message, true); }
+      };
+    };
+  }
+  const sub = $('#submitBtn');
+  if (sub) sub.onclick = async () => {
+    try { await api(`/api/proposals/${pid}/submit`, { method: 'POST' }); toast('已提交复核'); proposalDetail(pid); }
+    catch (e) { toast(e.message, true); }
+  };
+  const appr = $('#approveBtn');
+  if (appr) appr.onclick = () => {
+    openModal(`
+      <div class="modal-h"><h3>复核通过</h3><button class="x" data-close>×</button></div>
+      <div class="modal-b">
+        <p class="small muted">通过后这份方案标记为「已通过」，仍只是内部稿，不自动发给客户。</p>
+        <label class="field"><span>复核意见（可选）</span><textarea id="rNote" placeholder="如：已核对预算与缴费期，币种待客户确认"></textarea></label>
+      </div>
+      <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+        <button class="btn primary" id="rOk">确认通过</button></div>`);
+    $('#rOk').onclick = async () => {
+      try {
+        await api(`/api/proposals/${pid}/review`, { method: 'POST', body: { approve: true, note: $('#rNote').value } });
+        closeModal(); toast('已通过'); proposalDetail(pid);
+      } catch (e) { toast(e.message, true); }
+    };
+  };
+}
+
+function mdNoTitle(src) {
+  return md((src || '').replace(/^\s*#\s+.*(\n|$)/, ''));
+}
+
+function downloadMd(name, text) {
+  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name.replace(/[\\/:*?"<>|]/g, '-');
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------------- 金融情报 ---------------- */
+async function pageIntel(bid) {
+  loading('读取情报…');
+  let data;
+  try { data = await api('/api/intel/briefs'); } catch (e) { return errorPage(e); }
+  const items = data.items || [];
+  const current = bid || (items[0] && items[0].id);
+
+  $('#page').innerHTML = `
+    <div class="split">
+      <section class="card">
+        <div class="card-h">
+          <h2>简报</h2><span class="sub">${(data.month || {}).published || 0} 篇本月已发布 · ${(data.month || {}).draft || 0} 篇草稿</span>
+          <div class="spacer"></div>
+          ${can('intel.generate') ? '<button class="btn sm primary" id="genBtn">生成今日草稿</button>' : ''}
+        </div>
+        <div class="card-b tight" id="briefBox" style="max-height:220px;overflow:auto"></div>
+        <div class="doc-body" id="briefBody"><div class="empty">选择左侧一篇简报查看</div></div>
+      </section>
+
+      <div class="col" style="gap:14px">
+        <section class="card">
+          <div class="card-h"><h2>来源台账</h2><span class="sub">每条事实都要能落到这里</span></div>
+          <div class="card-b" id="srcBox" style="max-height:420px;overflow:auto"></div>
+        </section>
+        ${can('intel.generate') ? `<button class="btn ghost" id="addSrc">＋ 登记来源</button>` : ''}
+      </div>
+    </div>`;
+
+  $('#briefBox').innerHTML = items.length ? items.map((b) => `
+    <div class="brief-item ${b.id === current ? 'active' : ''}" data-brief="${esc(b.id)}">
+      <b>${esc(b.title)}</b>
+      <div class="m"><span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
+        <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))}</span></div>
+    </div>`).join('') : '<div class="empty"><b>还没有简报</b>点「生成今日草稿」开始</div>';
+
+  document.querySelectorAll('[data-brief]').forEach((el) => {
+    el.onclick = () => { location.hash = `#/intel/${el.dataset.brief}`; };
+  });
+
+  const gen = $('#genBtn');
+  if (gen) gen.onclick = generateBriefModal;
+  const addSrc = $('#addSrc');
+  if (addSrc) addSrc.onclick = addSourceModal;
+
+  try {
+    const s = await api('/api/intel/sources');
+    $('#srcBox').innerHTML = (s.items || []).map((src) => `
+      <div class="doc-item" style="padding:9px 0">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12.5px;font-weight:600">${esc(src.name)}</div>
+          <div class="tiny muted" style="word-break:break-all">${esc(src.note || '')}</div>
+          <a class="tiny" href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.url)}</a>
+        </div>
+        <span class="badge ${src.enabled ? 'ok' : ''}">${src.enabled ? '启用' : '停用'}</span>
+      </div>`).join('') || '<p class="muted small">还没有登记来源。</p>';
+  } catch (e) { $('#srcBox').innerHTML = '<p class="muted small">来源读取失败</p>'; }
+
+  if (current) loadBrief(current);
+  else $('#briefBody').innerHTML = '<div class="empty"><b>还没有简报</b>先登记来源，再生成草稿</div>';
+}
+
+async function loadBrief(bid) {
+  const box = $('#briefBody');
+  box.innerHTML = '<div class="empty">加载中…</div>';
+  let b;
+  try { b = await api(`/api/intel/briefs/${bid}`); } catch (e) { return errorPage(e); }
+  const canReview = can('intel.review');
+  const canEdit = can('intel.generate') && b.status !== 'published';
+
+  box.innerHTML = `
+    <div class="row wrap" style="margin-bottom:12px">
+      <h2 style="font-family:var(--serif);font-size:19px;flex:1;min-width:220px">${esc(b.title)}</h2>
+      <span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
+    </div>
+    <div class="doc-actions" style="margin:0 0 14px">
+      ${canEdit ? '<button class="btn sm" id="iEdit">编辑</button>' : ''}
+      ${canReview && b.status === 'draft' ? '<button class="btn sm" id="iApprove">审核通过</button>' : ''}
+      ${canReview && b.status === 'approved' ? '<button class="btn sm primary" id="iPublish">发布给团队</button>' : ''}
+      <button class="btn sm ghost" id="iExport">导出 Markdown</button>
+      <span class="tiny muted">${esc(b.model || '')} · 更新 ${esc(fmtDateTime(b.updated_at))}</span>
+    </div>
+    <div id="iBody"><div class="md">${mdNoTitle(b.content_md)}</div></div>`;
+
+  const ed = $('#iEdit');
+  if (ed) ed.onclick = () => {
+    $('#iBody').innerHTML = `
+      <textarea class="editor" id="iText">${esc(b.content_md)}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="iSave">保存草稿</button></div>`;
+    $('#iSave').onclick = async () => {
+      try { await api(`/api/intel/briefs/${bid}`, { method: 'PUT', body: { content: $('#iText').value } });
+        toast('已保存'); loadBrief(bid);
+      } catch (e) { toast(e.message, true); }
+    };
+  };
+  const ap = $('#iApprove');
+  if (ap) ap.onclick = async () => {
+    try { await api(`/api/intel/briefs/${bid}/review`, { method: 'POST', body: { publish: false } });
+      toast('已通过审核'); loadBrief(bid); pageIntelRefresh(bid);
+    } catch (e) { toast(e.message, true); }
+  };
+  const pb = $('#iPublish');
+  if (pb) pb.onclick = async () => {
+    try { await api(`/api/intel/briefs/${bid}/review`, { method: 'POST', body: { publish: true } });
+      toast('已发布，团队可见'); loadBrief(bid); pageIntelRefresh(bid);
+    } catch (e) { toast(e.message, true); }
+  };
+  $('#iExport').onclick = () => downloadMd(b.title + '.md', b.content_md);
+}
+
+function pageIntelRefresh(bid) {
+  // 只刷新左侧状态，避免整页重绘打断阅读
+  api('/api/intel/briefs').then((d) => {
+    const box = $('#briefBox');
+    if (!box) return;
+    box.innerHTML = (d.items || []).map((b) => `
+      <div class="brief-item ${b.id === bid ? 'active' : ''}" data-brief="${esc(b.id)}">
+        <b>${esc(b.title)}</b>
+        <div class="m"><span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
+          <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))}</span></div>
+      </div>`).join('');
+    box.querySelectorAll('[data-brief]').forEach((el) => {
+      el.onclick = () => { location.hash = `#/intel/${el.dataset.brief}`; };
+    });
+  }).catch(() => {});
+}
+
+function generateBriefModal() {
+  const today = fmtDay(new Date());
+  openModal(`
+    <div class="modal-h"><h3>生成简报草稿</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <div class="hint" style="margin-bottom:14px">
+        <b>没有实时抓取：</b>生成的是一份「采集骨架」——按已登记来源分节，
+        每条留出事实、链接、时点三个位置。补齐并核对后才能发布。
+      </div>
+      <div class="form-grid">
+        <label class="field"><span>日期</span><input id="gDate" type="date" value="${today}"></label>
+        <label class="field"><span>本期重点（可选）</span><input id="gFocus" placeholder="如：保监局征费咨询、美元利率"></label>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+      <button class="btn primary" id="gOk">生成草稿</button></div>`);
+  $('#gOk').onclick = async (ev) => {
+    ev.target.disabled = true; ev.target.textContent = '生成中…';
+    try {
+      const r = await api('/api/intel/briefs', {
+        method: 'POST', body: { brief_date: $('#gDate').value, focus: $('#gFocus').value.trim() },
+      });
+      closeModal(); toast('草稿已生成'); location.hash = `#/intel/${r.id}`; pageIntel(r.id);
+    } catch (e) { toast(e.message, true); ev.target.disabled = false; ev.target.textContent = '生成草稿'; }
+  };
+}
+
+function addSourceModal() {
+  openModal(`
+    <div class="modal-h"><h3>登记来源</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <label class="field"><span>名称</span><input id="sName" placeholder="如：香港保监局 · 新闻稿"></label>
+      <label class="field"><span>链接</span><input id="sUrl" placeholder="https://…"></label>
+      <label class="field"><span>类型</span><select id="sKind">
+        <option value="regulator">监管</option><option value="fx">外汇</option>
+        <option value="market">市场</option><option value="company">公司</option><option value="media">媒体</option>
+      </select></label>
+      <label class="field"><span>口径提醒</span><input id="sNote" placeholder="如：咨询期与生效日要分开写"></label>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+      <button class="btn primary" id="sOk">保存</button></div>`);
+  $('#sOk').onclick = async () => {
+    try {
+      await api('/api/intel/sources', {
+        method: 'POST',
+        body: { name: $('#sName').value, url: $('#sUrl').value, kind: $('#sKind').value, note: $('#sNote').value },
+      });
+      closeModal(); toast('已登记'); pageIntel(location.hash.split('/')[2]);
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ---------------- 日程任务 ---------------- */
+let calBase = weekStart();
+
+async function pageSchedule() {
+  loading('读取日程…');
+  const start = fmtDay(calBase);
+  const end = fmtDay(addDays(calBase, 7));
+  let data, tasks;
+  try {
+    data = await api(`/api/schedule/events?start=${start}&end=${end}`);
+    tasks = await api('/api/schedule/tasks');
+  } catch (e) { return errorPage(e); }
+
+  const items = data.items || [];
+  const days = Array.from({ length: 7 }, (_, i) => addDays(calBase, i));
+  const todayStr = fmtDay(new Date());
+
+  $('#page').innerHTML = `
+    <div class="row wrap" style="margin-bottom:14px">
+      <button class="btn sm ghost" id="prevW">← 上周</button>
+      <button class="btn sm ghost" id="thisW">本周</button>
+      <button class="btn sm ghost" id="nextW">下周 →</button>
+      <span class="badge navy">${esc(start)} — ${esc(fmtDay(addDays(calBase, 6)))}</span>
+      <div class="spacer"></div>
+      <button class="btn sm" id="newTask">＋ 任务</button>
+      <button class="btn sm primary" id="newEvent">＋ 日程</button>
+    </div>
+
+    <section class="card" style="margin-bottom:16px">
+      <div class="card-h"><h2>本周</h2>
+        <span class="sub">${data.can_view_all ? '你可以看到全部日程' : '只显示自己的与已发布的'} · 共 ${items.length} 项</span>
+        <div class="spacer"></div>
+        ${data.can_assign ? '<span class="badge gold">可代排</span>' : ''}
+        ${data.can_publish ? '<span class="badge gold">可发布全员</span>' : ''}
+      </div>
+      <div class="card-b">
+        <div class="week">${days.map((d) => {
+          const ds = fmtDay(d);
+          const evs = items.filter((e) => (e.starts_at || '').slice(0, 10) === ds);
+          return `<div class="day ${ds === todayStr ? 'today' : ''}">
+            <div class="day-h"><b>周${WEEK[d.getDay()]}</b><span>${d.getMonth() + 1}/${d.getDate()}</span></div>
+            ${evs.map((e) => `
+              <div class="ev ${e.visibility === 'company' ? 'company' : (e.is_mine ? (e.category || '') : 'other')}"
+                   data-ev="${esc(e.id)}">
+                <span class="t">${esc(e.title)}</span>
+                <span class="s">${esc(fmtTime(e.starts_at))} · ${esc(e.owner_name || '')}</span>
+              </div>`).join('') || '<span class="tiny muted" style="padding:2px 4px">—</span>'}
+          </div>`;
+        }).join('')}</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><h2>待办</h2><span class="sub">自己的与指派给自己的</span>
+        <div class="spacer"></div><span class="badge">${(tasks.items || []).length} 件</span></div>
+      <div class="card-b" id="taskBox"></div>
+    </section>`;
+
+  $('#prevW').onclick = () => { calBase = addDays(calBase, -7); pageSchedule(); };
+  $('#nextW').onclick = () => { calBase = addDays(calBase, 7); pageSchedule(); };
+  $('#thisW').onclick = () => { calBase = weekStart(); pageSchedule(); };
+  $('#newEvent').onclick = () => eventModal(null, data);
+  $('#newTask').onclick = () => taskModal(data);
+
+  document.querySelectorAll('[data-ev]').forEach((el) => {
+    el.onclick = () => {
+      const e = items.find((x) => x.id === el.dataset.ev);
+      if (e) eventModal(e, data);
+    };
+  });
+
+  const box = $('#taskBox');
+  const tlist = tasks.items || [];
+  box.innerHTML = tlist.length ? `<div class="tasklist">${tlist.map((t) => `
+    <div class="task ${t.status === 'done' ? 'done' : ''}">
+      <div class="check" data-task="${esc(t.id)}">✓</div>
+      <div style="flex:1">
+        <div class="t-title">${esc(t.title)}</div>
+        <div class="t-meta">
+          <span class="badge ${t.priority === 'high' ? 'danger' : ''}">${t.priority === 'high' ? '优先' : '常规'}</span>
+          <span>${esc(t.owner_name || '')}</span>
+          ${t.due_date ? `<span>截止 ${esc(t.due_date)}</span>` : ''}
+          ${t.created_by !== t.owner_id ? '<span>由他人指派</span>' : ''}
+        </div>
+      </div>
+    </div>`).join('')}</div>` : '<p class="muted small">没有未完成的任务。</p>';
+  box.querySelectorAll('[data-task]').forEach((el) => {
+    el.onclick = async () => {
+      try { await api(`/api/schedule/tasks/${el.dataset.task}/toggle`, { method: 'POST' }); pageSchedule(); }
+      catch (e) { toast(e.message, true); }
+    };
+  });
+}
+
+function eventModal(ev, meta) {
+  const isNew = !ev;
+  const canAssign = meta.can_assign;
+  const canPublish = meta.can_publish;
+  const start = ev ? ev.starts_at.slice(0, 16) : `${fmtDay(new Date())}T10:00`;
+  const end = ev ? ev.ends_at.slice(0, 16) : `${fmtDay(new Date())}T11:00`;
+  const people = meta.people || [];
+  const editable = isNew || ev.editable;
+
+  openModal(`
+    <div class="modal-h"><h3>${isNew ? '新建日程' : '日程详情'}</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      ${!editable ? '<div class="hint" style="margin-bottom:12px">这条日程由他人创建，你只能查看。</div>' : ''}
+      <label class="field"><span>标题</span><input id="eTitle" value="${esc(ev ? ev.title : '')}" ${editable ? '' : 'disabled'}></label>
+      <div class="form-grid">
+        <label class="field"><span>开始</span><input id="eStart" type="datetime-local" value="${esc(start)}" ${editable ? '' : 'disabled'}></label>
+        <label class="field"><span>结束</span><input id="eEnd" type="datetime-local" value="${esc(end)}" ${editable ? '' : 'disabled'}></label>
+        <label class="field"><span>归属人</span>
+          <select id="eOwner" ${editable && canAssign ? '' : 'disabled'}>
+            ${people.map((p) => `<option value="${esc(p.id)}" ${ev && ev.owner_id === p.id ? 'selected' : ''}>${esc(p.name)}${p.title ? ' · ' + esc(p.title) : ''}</option>`).join('')}
+          </select>
+          ${!canAssign ? '<div class="form-note">只有秘书、总经理与管理员可以替他人排期</div>' : ''}
+        </label>
+        <label class="field"><span>可见范围</span>
+          <select id="eVis" ${editable && canPublish ? '' : 'disabled'}>
+            <option value="self" ${!ev || ev.visibility === 'self' ? 'selected' : ''}>仅本人</option>
+            <option value="company" ${ev && ev.visibility === 'company' ? 'selected' : ''}>全员可见（发布）</option>
+          </select>
+          ${!canPublish ? '<div class="form-note">发布全员日程需要秘书或领导权限</div>' : ''}
+        </label>
+        <label class="field"><span>类型</span>
+          <select id="eCat" ${editable ? '' : 'disabled'}>
+            ${[['work', '工作'], ['meeting', '会议'], ['training', '培训'], ['client', '客户'], ['personal', '私人']]
+              .map(([v, l]) => `<option value="${v}" ${ev && ev.category === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field"><span>地点</span><input id="eLoc" value="${esc(ev ? ev.location : '')}" ${editable ? '' : 'disabled'}></label>
+        <label class="field full"><span>备注</span><textarea id="eNote" ${editable ? '' : 'disabled'}>${esc(ev ? ev.note : '')}</textarea></label>
+      </div>
+      <div class="hint" style="margin-top:12px">
+        <b>隐私规则：</b>同事只能看到你标记为「全员可见」的日程；秘书与领导能看到全部，但改不了你自己建的事项。
+      </div>
+    </div>
+    <div class="modal-f">
+      ${!isNew && editable ? '<button class="btn danger" id="eDel">删除</button>' : ''}
+      <button class="btn ghost" data-close>${editable ? '取消' : '关闭'}</button>
+      ${editable ? `<button class="btn primary" id="eSave">${isNew ? '创建' : '保存'}</button>` : ''}
+    </div>`);
+
+  if (!editable) return;
+  const payload = () => ({
+    title: $('#eTitle').value.trim(),
+    starts_at: $('#eStart').value + ':00',
+    ends_at: $('#eEnd').value + ':00',
+    owner_id: $('#eOwner').value,
+    visibility: $('#eVis').value,
+    category: $('#eCat').value,
+    location: $('#eLoc').value.trim(),
+    note: $('#eNote').value.trim(),
+  });
+  $('#eSave').onclick = async () => {
+    try {
+      if (isNew) await api('/api/schedule/events', { method: 'POST', body: payload() });
+      else await api(`/api/schedule/events/${ev.id}`, { method: 'PUT', body: payload() });
+      closeModal(); toast(isNew ? '已创建' : '已保存'); pageSchedule();
+    } catch (e) { toast(e.message, true); }
+  };
+  const del = $('#eDel');
+  if (del) del.onclick = async () => {
+    if (!confirm('删除这条日程？')) return;
+    try { await api(`/api/schedule/events/${ev.id}`, { method: 'DELETE' }); closeModal(); toast('已删除'); pageSchedule(); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+
+function taskModal(meta) {
+  const canAssign = meta.can_assign;
+  openModal(`
+    <div class="modal-h"><h3>新建任务</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <label class="field"><span>任务</span><input id="tTitle" placeholder="如：准备教育金对比表"></label>
+      <div class="form-grid">
+        <label class="field"><span>负责人</span>
+          <select id="tOwner" ${canAssign ? '' : 'disabled'}>
+            ${(meta.people || []).map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field"><span>截止日</span><input id="tDue" type="date" value="${fmtDay(addDays(new Date(), 2))}"></label>
+        <label class="field"><span>优先级</span><select id="tPri">
+          <option value="normal">常规</option><option value="high">优先</option><option value="low">稍后</option>
+        </select></label>
+      </div>
+      <label class="field"><span>备注</span><input id="tNote" placeholder="可选"></label>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+      <button class="btn primary" id="tSave">创建</button></div>`);
+  $('#tSave').onclick = async () => {
+    try {
+      await api('/api/schedule/tasks', {
+        method: 'POST',
+        body: {
+          title: $('#tTitle').value, owner_id: $('#tOwner').value,
+          due_date: $('#tDue').value, priority: $('#tPri').value, note: $('#tNote').value,
+        },
+      });
+      closeModal(); toast('已创建'); pageSchedule();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ---------------- 管理后台 ---------------- */
+async function pageAdmin(tab = 'overview') {
+  if (!can('admin.all') && !can('user.manage')) return errorPage(new Error('无权进入管理后台'));
+  const tabs = [
+    ['overview', '概况'], ['users', '用户'], ['roles', '角色权限'],
+    ['models', '模型与密钥'], ['audit', '审计'],
+  ];
+  $('#page').innerHTML = `
+    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="adminBody"><div class="empty">加载中…</div></div>`;
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    b.onclick = () => { location.hash = `#/admin/${b.dataset.tab}`; };
+  });
+  const body = $('#adminBody');
+  try {
+    if (tab === 'users') return await adminUsers(body);
+    if (tab === 'roles') return await adminRoles(body);
+    if (tab === 'models') return await adminModels(body);
+    if (tab === 'audit') return await adminAudit(body);
+    await adminOverview(body);
+  } catch (e) { body.innerHTML = `<div class="empty"><b>读取失败</b>${esc(e.message)}</div>`; }
+}
+
+async function adminOverview(body) {
+  const [o, calls] = await Promise.all([api('/api/admin/overview'), api('/api/admin/llm-calls')]);
+  body.innerHTML = `
+    <div class="admin-grid" style="margin-bottom:16px">
+      ${[['账号', o.users, '个'], ['资料', o.docs, '篇'], ['索引', o.chunks, '段'],
+         ['方案', o.proposals, '份'], ['简报', o.briefs, '篇'], ['AI 调用', o.ai_calls, '次']]
+        .map(([k, v, u]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('')}
+    </div>
+    <section class="card">
+      <div class="card-h"><h2>最近的模型调用</h2><span class="sub">累计 ¥${o.ai_cost || 0}</span></div>
+      <div class="card-b tight">
+        ${(calls.items || []).length ? `<table class="tbl"><thead><tr><th>时间</th><th>来源</th><th>模型</th><th>状态</th><th>耗时</th><th>费用</th></tr></thead>
+          <tbody>${calls.items.slice(0, 12).map((c) => `<tr>
+            <td class="tiny">${esc(fmtDateTime(c.created_at))}</td>
+            <td class="tiny">${esc(c.source || c.task_type)}</td>
+            <td class="tiny">${esc(c.model)}</td>
+            <td><span class="badge ${c.status === 'ok' ? 'ok' : ''}">${esc(c.status)}</span></td>
+            <td class="tiny">${esc(c.latency_ms)} ms</td>
+            <td class="tiny">¥${esc(c.cost_cny || 0)}</td>
+          </tr>`).join('')}</tbody></table>` : '<div class="empty">还没有调用记录。未配置密钥时，所有请求走本地引擎。</div>'}
+      </div>
+    </section>`;
+}
+
+async function adminUsers(body) {
+  const d = await api('/api/admin/users');
+  const roleSelect = (selected) => d.roles
+    .map((r) => `<option value="${esc(r.code)}" ${r.code === selected ? 'selected' : ''}>${esc(r.name)}</option>`)
+    .join('');
+
+  body.innerHTML = `
+    <div class="row" style="margin-bottom:12px">
+      <p class="muted small">角色决定他能看到什么；停用后立即无法登录。</p>
+      <div class="spacer"></div><button class="btn primary sm" id="addUser">＋ 新建账号</button>
+    </div>
+    <section class="card"><div class="card-b tight">
+      <table class="tbl"><thead><tr><th>姓名</th><th>账号</th><th>职务</th><th>角色</th><th>状态</th><th></th></tr></thead>
+      <tbody>${d.items.map((u) => `<tr>
+        <td><b>${esc(u.name)}</b></td><td class="tiny muted">${esc(u.account)}</td>
+        <td class="tiny">${esc(u.title || '—')}</td>
+        <td><span class="badge navy">${esc(u.role_name)}</span></td>
+        <td><span class="badge ${u.status === 'active' ? 'ok' : 'danger'}">${u.status === 'active' ? '启用' : '停用'}</span></td>
+        <td style="text-align:right"><button class="btn sm ghost" data-edit="${esc(u.id)}">调整</button></td>
+      </tr>`).join('')}</tbody></table>
+    </div></section>`;
+
+  $('#addUser').onclick = () => {
+    openModal(`
+      <div class="modal-h"><h3>新建账号</h3><button class="x" data-close>×</button></div>
+      <div class="modal-b">
+        <div class="form-grid">
+          <label class="field"><span>姓名</span><input id="uName"></label>
+          <label class="field"><span>账号</span><input id="uAccount" placeholder="英文或拼音"></label>
+          <label class="field"><span>职务</span><input id="uTitle" placeholder="如：顾问"></label>
+          <label class="field"><span>角色</span><select id="uRole">${roleSelect('advisor')}</select></label>
+          <label class="field full"><span>初始密码</span><input id="uPass" value="123456"></label>
+        </div>
+      </div>
+      <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+        <button class="btn primary" id="uOk">创建</button></div>`);
+    $('#uOk').onclick = async () => {
+      try {
+        await api('/api/admin/users', { method: 'POST', body: {
+          name: $('#uName').value, account: $('#uAccount').value,
+          title: $('#uTitle').value, role_code: $('#uRole').value, password: $('#uPass').value,
+        } });
+        closeModal(); toast('已创建'); adminUsers(body);
+      } catch (e) { toast(e.message, true); }
+    };
+  };
+
+  document.querySelectorAll('[data-edit]').forEach((b) => {
+    b.onclick = () => {
+      const u = d.items.find((x) => x.id === b.dataset.edit);
+      if (!u) return;
+      openModal(`
+        <div class="modal-h"><h3>调整 ${esc(u.name)}</h3><button class="x" data-close>×</button></div>
+        <div class="modal-b">
+          <label class="field"><span>角色</span><select id="xRole">${roleSelect(u.role_code)}</select></label>
+          <label class="field"><span>状态</span><select id="xStatus">
+            <option value="active" ${u.status === 'active' ? 'selected' : ''}>启用</option>
+            <option value="disabled" ${u.status !== 'active' ? 'selected' : ''}>停用</option>
+          </select></label>
+          <label class="field"><span>重置密码（留空不改）</span><input id="xPass" placeholder="新密码"></label>
+        </div>
+        <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+          <button class="btn primary" id="xOk">保存</button></div>`);
+      $('#xOk').onclick = async () => {
+        try {
+          await api(`/api/admin/users/${u.id}`, { method: 'PATCH', body: {
+            role_code: $('#xRole').value, status: $('#xStatus').value,
+            password: $('#xPass').value || null,
+          } });
+          closeModal(); toast('已保存'); adminUsers(body);
+        } catch (e) { toast(e.message, true); }
+      };
+    };
+  });
+}
+
+async function adminRoles(body) {
+  const d = await api('/api/admin/roles');
+  body.innerHTML = `
+    <p class="muted small" style="margin-bottom:12px">勾选即生效。管理员角色固定为全部权限，避免把自己锁在门外。</p>
+    <div class="admin-grid">${d.items.map((r) => `
+      <section class="card model-card">
+        <div class="top"><div><h3>${esc(r.name)}</h3><div class="prov">${esc(r.note || '')}</div></div>
+          <span class="badge ${r.code === 'admin' ? 'gold' : 'navy'}">${r.code}</span></div>
+        <div class="perm-grid">
+          ${d.catalog.map((c) => `<label class="perm"><input type="checkbox" value="${esc(c.perm)}"
+            ${r.perms.includes('*') || r.perms.includes(c.perm) ? 'checked' : ''}
+            ${r.code === 'admin' ? 'disabled' : ''}><span>${esc(c.group)}<br><span class="tiny muted">${esc(c.note)}</span></span></label>`).join('')}
+        </div>
+        ${r.code !== 'admin' ? `<button class="btn sm primary" style="margin-top:12px" data-role="${esc(r.code)}">保存权限</button>` : ''}
+      </section>`).join('')}</div>`;
+
+  document.querySelectorAll('[data-role]').forEach((btn) => {
+    btn.onclick = async () => {
+      const card = btn.closest('.model-card');
+      const perms = [...card.querySelectorAll('input[type=checkbox]:checked')].map((i) => i.value);
+      try { await api(`/api/admin/roles/${btn.dataset.role}`, { method: 'PUT', body: { perms } });
+        toast('权限已更新'); adminRoles(body);
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+}
+
+async function adminModels(body) {
+  const d = await api('/api/models');
+  body.innerHTML = `
+    <div class="hint" style="margin-bottom:14px">
+      <b>密钥只写不读。</b>填好后点「设为默认」，所有模块（问答、方案、情报）都会用它；
+      不填则走本地引擎，功能可用但不会生成新句子。当前状态：
+      <b>${d.local_only ? '强制本地' : (S.runtime.llm === 'real' ? '已接入' : '未接入')}</b>。
+    </div>
+    <div class="admin-grid">${d.models.map((m) => `
+      <section class="card model-card">
+        <div class="top">
+          <div><h3>${esc(m.name)}</h3>
+            <div class="prov">${esc(d.provider_labels[m.provider] || m.provider)} · ${esc(m.model_id)}
+              · ¥${m.price_in}/¥${m.price_out} 每百万 token</div></div>
+          <div class="col" style="gap:4px;align-items:flex-end">
+            ${m.is_default ? '<span class="badge gold">默认</span>' : ''}
+            <span class="badge ${m.has_key ? 'ok' : 'warn'}">${m.has_key ? '已配密钥' : '未配密钥'}</span>
+          </div>
+        </div>
+        <p class="tiny muted" style="margin-top:8px">${esc(m.note || '')}</p>
+        <div class="key-row">
+          <input class="input" id="key_${esc(m.id)}" placeholder="${m.has_key ? '已保存 ' + esc(m.key_masked) + '（重新填写可覆盖）' : '填写 API Key'}">
+        </div>
+        <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
+          <button class="btn sm" data-save="${esc(m.id)}">保存密钥</button>
+          <button class="btn sm ghost" data-default="${esc(m.id)}">设为默认</button>
+          <button class="btn sm ghost" data-test="${esc(m.id)}">连通性测试</button>
+        </div>
+      </section>`).join('')}</div>`;
+
+  document.querySelectorAll('[data-save]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.save;
+      const key = $('#key_' + id).value.trim();
+      try {
+        await api(`/api/models/${id}`, { method: 'PUT', body: { api_key: key || null, enabled: true } });
+        toast('已保存'); adminModels(body);
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+  document.querySelectorAll('[data-default]').forEach((b) => {
+    b.onclick = async () => {
+      try { await api(`/api/models/${b.dataset.default}/default`, { method: 'POST' }); toast('已设为默认'); adminModels(body); }
+      catch (e) { toast(e.message, true); }
+    };
+  });
+  document.querySelectorAll('[data-test]').forEach((b) => {
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = '测试中…';
+      try {
+        const r = await api(`/api/models/${b.dataset.test}/test`, { method: 'POST' });
+        toast(r.ok ? `连通正常（${r.latency_ms} ms）` : `失败：${r.error || r.status}`, !r.ok);
+      } catch (e) { toast(e.message, true); }
+      b.disabled = false; b.textContent = '连通性测试';
+    };
+  });
+}
+
+async function adminAudit(body) {
+  const d = await api('/api/admin/audit');
+  body.innerHTML = `
+    <p class="muted small" style="margin-bottom:12px">登录、知识检索、方案生成与复核、日程跨人查看都会留痕。</p>
+    <section class="card"><div class="card-b tight">
+      <table class="tbl"><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>风险</th></tr></thead>
+      <tbody>${d.items.map((r) => `<tr>
+        <td class="tiny">${esc(fmtDateTime(r.created_at))}</td>
+        <td class="tiny">${esc(r.actor_name)}</td>
+        <td class="tiny"><b>${esc(r.action)}</b></td>
+        <td class="tiny muted">${esc(r.resource_type)} ${esc((r.detail && (r.detail.title || r.detail.q || '')) || '')}</td>
+        <td><span class="badge ${r.risk === 'high' ? 'danger' : (r.risk === 'medium' ? 'warn' : '')}">${esc(r.risk)}</span></td>
+      </tr>`).join('')}</tbody></table>
+    </div></section>`;
+}
+
+/* ---------------- 通用 ---------------- */
+function statusLabel(s) {
+  return { draft: '草稿', review: '待复核', approved: '已通过', archived: '已归档' }[s] || s;
+}
+function intelStatus(s) {
+  return { draft: '草稿', approved: '已审', published: '已发布', archived: '已归档' }[s] || s;
+}
+function errorPage(e) {
+  $('#page').innerHTML = `<div class="empty"><b>出错了</b>${esc(e.message)}</div>`;
+}
+
+/* ---------------- 启动 ---------------- */
+function boot() {
+  S.booted = true;
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  $('#userName').textContent = S.user.name;
+  $('#userRole').textContent = S.user.role_name + (S.user.title ? ' · ' + S.user.title : '');
+  $('#userAvatar').textContent = S.user.name.slice(0, 1);
+  $('#todayChip').textContent = `${fmtDateCN(fmtDay(new Date()))} 周${WEEK[new Date().getDay()]}`;
+  const rt = S.runtime || {};
+  $('#runtime').innerHTML = `模型：<b>${rt.llm === 'real' ? esc(rt.llm_name || '已接入') : '本地引擎'}</b><br>文档 <b>${rt.docs || 0}</b> 篇 · v1.0`;
+  if (!location.hash) location.hash = '#/workbench';
+  route();
+}
+
+async function init() {
+  // 支持用 ?token=… 直接打开某个视角（便于演示与排查），不改变正常登录流程
+  const params = new URLSearchParams(location.search);
+  const urlToken = params.get('token');
+  if (params.get('ask')) sessionStorage.setItem('pendingAsk', params.get('ask'));
+  if (urlToken) {
+    S.token = urlToken;
+    localStorage.setItem('ws_token', urlToken);
+  }
+  await loadMeta();
+  $('#loginBtn').onclick = login;
+  $('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+  $('#logoutBtn').onclick = logout;
+  window.addEventListener('hashchange', route);
+
+  if (S.token) {
+    try {
+      const r = await api('/api/auth/me');
+      S.user = r.user; S.runtime = r.runtime || {};
+      return boot();
+    } catch (e) { S.token = ''; localStorage.removeItem('ws_token'); }
+  }
+  showLogin();
+}
+
+init();

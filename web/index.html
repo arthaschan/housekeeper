@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>王炎 AI 工作站</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%2316233A'/><text y='70' x='50' text-anchor='middle' font-size='54' fill='%23C39A5B' font-family='serif'>炎</text></svg>">
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <div class="login-panel">
+    <div class="login-left">
+      <div class="brand-mark lg">
+        <div class="logo">炎</div>
+        <div>
+          <div class="brand-name">王炎 AI 工作站</div>
+          <div class="brand-sub">UHOPE · 保险团队工作台</div>
+        </div>
+      </div>
+      <h2>把团队的<span>经验</span><br>变成可复用的<span>产出</span></h2>
+      <p class="login-desc">培训知识库 · 保险方案制作 · 金融情报 · 日程任务<br>一套权限，两种视角：管理员看全局，顾问看自己的。</p>
+      <ul class="login-points">
+        <li><b>问答有依据</b><span>每个结论都带讲义页码，找不到就拒答</span></li>
+        <li><b>方案可追溯</b><span>先找相似案例，再生成草稿，人工复核后使用</span></li>
+        <li><b>日程有边界</b><span>只有秘书与领导能代排与发布，其余人只看自己的</span></li>
+      </ul>
+    </div>
+    <div class="login-form">
+      <h3>登录</h3>
+      <p class="muted small">使用团队账号登录，或点下方任一身份直接进入</p>
+      <label class="field"><span>团队代码</span><input id="tenant" value="uhope"></label>
+      <label class="field"><span>账号</span><input id="account" value="wangyan" autocomplete="username"></label>
+      <label class="field"><span>密码</span><input id="password" type="password" value="123456" autocomplete="current-password"></label>
+      <button class="btn primary block" id="loginBtn">进入工作站</button>
+      <div class="divider"><span>演示身份 · 密码均为 123456</span></div>
+      <div class="demo-list" id="demoList"></div>
+      <p class="muted tiny" style="margin-top:14px">未配置模型密钥时，问答与方案走本地引擎：只摘录原文、只填空位，不编造内容。</p>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <div class="logo">炎</div>
+        <div>
+          <div class="brand-name">王炎 AI 工作站</div>
+          <div class="brand-sub">UHOPE 保险团队</div>
+        </div>
+      </div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="runtime" id="runtime"></div>
+      <button class="linkish" id="logoutBtn">退出登录</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle">工作台</h1>
+        <div class="crumb" id="pageCrumb"></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="today-chip" id="todayChip"></div>
+      <div class="user-chip">
+        <div class="avatar" id="userAvatar">—</div>
+        <div class="col">
+          <span class="u-name" id="userName">—</span>
+          <span class="u-role" id="userRole">—</span>
+        </div>
+      </div>
+    </header>
+    <main class="page" id="page"></main>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal" id="modalBody"></div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

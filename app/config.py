@@ -1,0 +1,73 @@
+"""全局配置。
+
+原则和上一套系统一致：**缺任何密钥都不能起不来**。
+模型密钥只从数据库读取（管理员在界面里填），环境变量仅作为首次种子。
+没有密钥时，各模块走确定性的本地引擎，功能可用、结果可解释。
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+
+def _env(key: str, default: str = "") -> str:
+    v = os.getenv(key)
+    return v.strip() if v and v.strip() else default
+
+
+def _flag(key: str, default: bool = False) -> bool:
+    return _env(key, "1" if default else "0").lower() in ("1", "true", "yes", "on")
+
+
+APP_ENV = _env("APP_ENV", "dev")
+APP_SECRET = _env("APP_SECRET", "wangyan-workstation-dev-secret")
+HOST = _env("HOST", "127.0.0.1")
+PORT = int(_env("PORT", "8030"))
+
+#: 部署排障用：确认线上跑的是哪一版
+BUILD_ID = _env("BUILD_ID", "2026-12-02-ws-v1")
+
+DATA_DIR = Path(_env("DATA_DIR", "data"))
+if not DATA_DIR.is_absolute():
+    DATA_DIR = ROOT / DATA_DIR
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "workstation.db"
+
+#: 素材目录：王炎的培训资料、方案、情报原稿都放这里，导入时读它
+CORPUS_DIR = Path(_env("CORPUS_DIR", "corpus"))
+if not CORPUS_DIR.is_absolute():
+    CORPUS_DIR = ROOT / CORPUS_DIR
+CORPUS_DIR.mkdir(parents=True, exist_ok=True)
+
+#: 强制本地引擎（不产生任何外部调用与费用），用于演示与测试
+LOCAL_ONLY = _flag("LOCAL_ONLY", False)
+
+EMBEDDING_DIM = int(_env("EMBEDDING_DIM", "512"))
+
+
+def runtime_profile() -> dict:
+    """给前端/健康检查的运行画像。模型配置从库里读，避免两处真相。"""
+    from app.db import q1
+
+    active = q1("SELECT name, provider, api_key, enabled FROM model_config WHERE is_default = 1 LIMIT 1")
+    has_key = bool(active and active.get("api_key") and active.get("enabled"))
+    kb_docs = 0
+    try:
+        from app.db import scalar
+        kb_docs = scalar("SELECT COUNT(*) FROM document WHERE status != 'archived'", default=0)
+    except Exception:  # noqa: BLE001
+        pass
+    return {
+        "env": APP_ENV,
+        "local_only": LOCAL_ONLY,
+        "llm": "real" if (has_key and not LOCAL_ONLY) else "local",
+        "llm_name": (active or {}).get("name") or "",
+        "provider": (active or {}).get("provider") or "",
+        "docs": kb_docs,
+        "db": str(DB_PATH),
+    }

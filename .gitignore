@@ -1,0 +1,6 @@
+.venv/
+data/*.db*
+corpus/上传/
+__pycache__/
+.pytest_tmp/
+*.pyc

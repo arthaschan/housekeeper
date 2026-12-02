@@ -1,0 +1,238 @@
+-- ============================================================
+-- 王炎 AI 工作站 · 数据模型
+-- 设计取舍：
+-- 1) 不用 ORM：所有查询都要带 tenant_id / ACL 条件，显式 SQL 更易审查。
+-- 2) 素材文件与索引分离：document 记录来源与版本，chunk 承担检索。
+-- 3) 智能体产出（方案、情报）都是「草稿 → 复核 → 发布」三段式，
+--    状态字段不允许绕过复核直接 published。
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS tenant (
+    id          TEXT PRIMARY KEY,
+    code        TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS role (
+    code        TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    perms       TEXT NOT NULL DEFAULT '[]',
+    data_scope  TEXT NOT NULL DEFAULT 'self',   -- all | self
+    builtin     INTEGER NOT NULL DEFAULT 0,
+    note        TEXT DEFAULT '',
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS employee (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL REFERENCES tenant(id),
+    name          TEXT NOT NULL,
+    account       TEXT NOT NULL,
+    email         TEXT DEFAULT '',
+    mobile        TEXT DEFAULT '',
+    password_hash TEXT NOT NULL,
+    role_code     TEXT NOT NULL REFERENCES role(code),
+    title         TEXT DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'active',
+    created_at    TEXT NOT NULL,
+    UNIQUE (tenant_id, account)
+);
+
+-- ------------------------------------------------------------
+-- 知识底座：三类空间（培训 / 方案 / 情报素材）共用一张表，
+-- 用 space.kind 区分语义，检索时按空间过滤。
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS knowledge_space (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    kind        TEXT NOT NULL,                  -- training | proposal | intel
+    scope       TEXT NOT NULL DEFAULT 'tenant', -- tenant | private
+    description TEXT DEFAULT '',
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS document (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    space_id     TEXT NOT NULL REFERENCES knowledge_space(id),
+    title        TEXT NOT NULL,
+    source_type  TEXT NOT NULL DEFAULT 'text',  -- pdf | pptx | docx | md | text | manual
+    source_uri   TEXT DEFAULT '',
+    acl_scope    TEXT NOT NULL DEFAULT 'tenant',-- tenant | private
+    acl_owner_id TEXT,
+    version      INTEGER NOT NULL DEFAULT 1,
+    status       TEXT NOT NULL DEFAULT 'indexed', -- indexed | pending | archived
+    freshness_at TEXT DEFAULT '',
+    content_hash TEXT NOT NULL,
+    chunk_count  INTEGER NOT NULL DEFAULT 0,
+    tags         TEXT NOT NULL DEFAULT '[]',
+    uploaded_by  TEXT DEFAULT '',
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_doc_space ON document(space_id, status);
+
+CREATE TABLE IF NOT EXISTS chunk (
+    id           TEXT PRIMARY KEY,
+    tenant_id    TEXT NOT NULL,
+    doc_id       TEXT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
+    space_id     TEXT NOT NULL,
+    seq          INTEGER NOT NULL DEFAULT 0,
+    heading      TEXT DEFAULT '',
+    text         TEXT NOT NULL,
+    token_len    INTEGER NOT NULL DEFAULT 0,
+    embedding    BLOB,
+    acl_scope    TEXT NOT NULL DEFAULT 'tenant',
+    acl_dept_id  TEXT,
+    acl_owner_id TEXT,
+    created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chunk_doc ON chunk(doc_id);
+CREATE INDEX IF NOT EXISTS idx_chunk_space ON chunk(space_id);
+
+-- ------------------------------------------------------------
+-- 保险方案制作
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS proposal (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    created_by  TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    client      TEXT NOT NULL DEFAULT '{}',     -- 结构化画像：年龄、预算、目标…
+    content_md  TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'draft',  -- draft | review | approved | archived
+    refs        TEXT NOT NULL DEFAULT '[]',     -- 引用的相似方案 [{doc_id,title,score}]
+    model       TEXT DEFAULT '',
+    reviewed_by TEXT DEFAULT '',
+    review_note TEXT DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_proposal_owner ON proposal(tenant_id, created_by, status);
+
+-- ------------------------------------------------------------
+-- 金融情报
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS intel_source (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    url        TEXT DEFAULT '',
+    kind       TEXT NOT NULL DEFAULT 'regulator', -- regulator | fx | market | company | media
+    note       TEXT DEFAULT '',
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS intel_brief (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    brief_date  TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    content_md  TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'draft',   -- draft | approved | published | archived
+    sources     TEXT NOT NULL DEFAULT '[]',
+    model       TEXT DEFAULT '',
+    created_by  TEXT NOT NULL,
+    reviewed_by TEXT DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_brief_date ON intel_brief(tenant_id, brief_date DESC);
+
+-- ------------------------------------------------------------
+-- 日程与任务：隐私规则落在 visibility + owner_id 两列上
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS calendar_event (
+    id         TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    owner_id   TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    starts_at  TEXT NOT NULL,
+    ends_at    TEXT NOT NULL,
+    all_day    INTEGER NOT NULL DEFAULT 0,
+    location   TEXT DEFAULT '',
+    category   TEXT NOT NULL DEFAULT 'work',     -- work | meeting | training | client | personal
+    note       TEXT DEFAULT '',
+    visibility TEXT NOT NULL DEFAULT 'self',     -- self | company
+    status     TEXT NOT NULL DEFAULT 'active',   -- active | done | cancelled
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_event_owner ON calendar_event(tenant_id, owner_id, starts_at);
+CREATE INDEX IF NOT EXISTS idx_event_time ON calendar_event(tenant_id, starts_at);
+
+CREATE TABLE IF NOT EXISTS work_task (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    owner_id    TEXT NOT NULL,
+    created_by  TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    note        TEXT DEFAULT '',
+    due_date    TEXT DEFAULT '',
+    priority    TEXT NOT NULL DEFAULT 'normal',  -- high | normal | low
+    status      TEXT NOT NULL DEFAULT 'open',    -- open | done | cancelled
+    linked_event TEXT DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_task_owner ON work_task(tenant_id, owner_id, status);
+
+-- ------------------------------------------------------------
+-- 模型配置：deepseek / openai 两家，密钥由管理员在界面填写
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS model_config (
+    id         TEXT PRIMARY KEY,
+    provider   TEXT NOT NULL,                    -- deepseek | openai
+    name       TEXT NOT NULL,                    -- 展示名
+    model_id   TEXT NOT NULL,
+    base_url   TEXT NOT NULL,
+    api_key    TEXT DEFAULT '',
+    enabled    INTEGER NOT NULL DEFAULT 0,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    price_in   REAL NOT NULL DEFAULT 0,          -- 元 / 百万输入 token
+    price_out  REAL NOT NULL DEFAULT 0,
+    note       TEXT DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS llm_call_log (
+    id                TEXT PRIMARY KEY,
+    tenant_id         TEXT DEFAULT '',
+    model             TEXT DEFAULT '',
+    provider          TEXT DEFAULT '',
+    task_type         TEXT DEFAULT '',
+    prompt_tokens     INTEGER DEFAULT 0,
+    completion_tokens INTEGER DEFAULT 0,
+    cost_cny          REAL DEFAULT 0,
+    latency_ms        INTEGER DEFAULT 0,
+    status            TEXT DEFAULT 'ok',         -- ok | fallback | error
+    employee_id       TEXT DEFAULT '',
+    source            TEXT DEFAULT '',
+    created_at        TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT DEFAULT '',
+    actor_id      TEXT DEFAULT '',
+    actor_name    TEXT DEFAULT '',
+    action        TEXT NOT NULL,
+    resource_type TEXT DEFAULT '',
+    resource_id   TEXT DEFAULT '',
+    detail        TEXT DEFAULT '{}',
+    risk          TEXT DEFAULT 'low',
+    ip            TEXT DEFAULT '',
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_log(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS app_setting (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    updated_by TEXT DEFAULT ''
+);

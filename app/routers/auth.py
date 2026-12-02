@@ -1,0 +1,39 @@
+"""登录与会话。"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+
+from app import config
+from app.core.security import authenticate, audit, create_token
+from app.routers.deps import client_ip, current_user
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class LoginIn(BaseModel):
+    tenant: str = "uhope"
+    account: str
+    password: str
+
+
+@router.post("/login")
+def login(body: LoginIn, request: Request):
+    user = authenticate(body.tenant.strip(), body.account.strip(), body.password)
+    if not user:
+        raise HTTPException(status_code=401, detail="账号或密码不正确")
+    token = create_token(user.id, user.tenant_id)
+    audit(user, "auth.login", resource_type="session", detail={"account": user.account},
+          ip=client_ip(request))
+    return {"token": token, "user": user.public(), "runtime": config.runtime_profile()}
+
+
+@router.get("/me")
+def me(user=Depends(current_user)):
+    return {"user": user.public(), "runtime": config.runtime_profile()}
+
+
+@router.post("/logout")
+def logout(user=Depends(current_user), request: Request = None):  # type: ignore[assignment]
+    audit(user, "auth.logout", resource_type="session", ip=client_ip(request) if request else "")
+    return {"ok": True}

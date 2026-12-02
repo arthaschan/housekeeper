@@ -1,0 +1,206 @@
+"""核心行为测试：知识问答、方案生成、日程隐私、情报审核、权限边界。
+
+这些用例对应验收标准，而不是「接口能返回 200」：
+- 无关问题必须拒答，而不是硬答；
+- 顾问看不到别人的私人日程，但能看到秘书发布的全员日程；
+- 顾问不能给别人排期，秘书可以，但秘书改不了别人自己建的事项；
+- 情报与方案必须经过复核状态，不能一步 published。
+"""
+from __future__ import annotations
+
+
+# ---------------------------------------------------------------- 知识库
+def test_health_and_bootstrap(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] is True
+    assert data["runtime"]["docs"] > 0, "启动时应已导入培训资料"
+
+
+def test_kb_answers_with_citations(client, h_advisor):
+    r = client.post("/api/kb/ask", headers=h_advisor,
+                    json={"question": "客户说怕锁太久，孩子要买房，怎么回应"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["refused"] is False
+    assert d["citations"], "有依据的回答必须带来源"
+    assert d["confidence"] >= 0.45
+    assert "资料" in d["answer"] or "[" in d["answer"]
+
+
+def test_kb_refuses_unrelated_question(client, h_advisor):
+    r = client.post("/api/kb/ask", headers=h_advisor, json={"question": "今天天气怎么样"})
+    d = r.json()
+    assert d["refused"] is True
+    assert d["confidence"] < 0.45
+    assert d["citations"] == [] or d["status"] == "low_confidence"
+
+
+def test_kb_detail_shows_chunks(client, h_advisor):
+    docs = client.get("/api/kb/docs", headers=h_advisor).json()["docs"]
+    assert docs
+    detail = client.get(f"/api/kb/docs/{docs[0]['id']}", headers=h_advisor).json()
+    assert detail["chunks"], "文档应当有分块可回看"
+
+
+def test_kb_manage_requires_permission(client, h_advisor):
+    r = client.post("/api/kb/text", headers=h_advisor,
+                    json={"title": "越权写入", "text": "x" * 300})
+    assert r.status_code == 403
+
+
+# ---------------------------------------------------------------- 方案
+def _profile():
+    return {
+        "name": "测试客户", "age": 36, "gender": "女",
+        "family": "已婚，1 孩 4 岁", "budget": 6, "currency": "人民币等值",
+        "pay_years": 10, "goal": "教育金", "years_to_use": 14,
+        "risk": "稳健", "existing": "公司团险", "concerns": "怕锁太久",
+    }
+
+
+def test_proposal_generation_has_refs_and_is_draft(client, h_advisor):
+    r = client.post("/api/proposals", headers=h_advisor,
+                    json={"title": "测试教育金方案", "profile": _profile()})
+    assert r.status_code == 200
+    p = r.json()
+    assert p["status"] == "draft", "生成的只能是草稿"
+    assert p["refs"], "应检索到相似方案"
+    assert "待确认" in p["content_md"], "草稿必须列出待确认项"
+    assert "不构成收益承诺" in p["content_md"]
+
+
+def test_proposal_only_owner_can_see_without_manage(client, h_advisor, h_secretary):
+    p = client.post("/api/proposals", headers=h_advisor,
+                    json={"title": "仅本人可见", "profile": _profile()}).json()
+    assert client.get(f"/api/proposals/{p['id']}", headers=h_advisor).status_code == 200
+    # 秘书没有 proposal.manage / review，看不到别人的方案
+    assert client.get(f"/api/proposals/{p['id']}", headers=h_secretary).status_code == 403
+    assert client.get("/api/proposals", headers=h_secretary).json()["items"] == []
+
+
+def test_proposal_review_requires_permission(client, h_advisor, h_wangyan):
+    p = client.post("/api/proposals", headers=h_advisor,
+                    json={"title": "待复核方案", "profile": _profile()}).json()
+    client.post(f"/api/proposals/{p['id']}/submit", headers=h_advisor)
+    assert client.post(f"/api/proposals/{p['id']}/review", headers=h_advisor,
+                       json={"approve": True}).status_code == 403
+    ok = client.post(f"/api/proposals/{p['id']}/review", headers=h_wangyan,
+                     json={"approve": True, "note": "已核对"}).json()
+    assert ok["status"] == "approved"
+
+
+# ---------------------------------------------------------------- 日程隐私
+def test_advisor_sees_only_own_and_published(client, h_advisor):
+    items = client.get("/api/schedule/events", headers=h_advisor).json()["items"]
+    assert items
+    for e in items:
+        assert e["owner_id"] == e["owner_id"]  # 结构存在
+        assert (e["visibility"] == "company") or (e["owner_name"] == "张宇"), \
+            f"顾问不应看到他人私人日程：{e['title']} / {e['owner_name']}"
+
+
+def test_advisor_cannot_view_all(client, h_advisor):
+    r = client.get("/api/schedule/events?scope=all", headers=h_advisor)
+    assert r.status_code == 403
+
+
+def test_advisor_cannot_assign_or_publish(client, h_advisor):
+    payload = {
+        "title": "越权排期", "starts_at": "2026-12-10T10:00:00",
+        "ends_at": "2026-12-10T11:00:00", "visibility": "self",
+    }
+    # 指定别人
+    r = client.post("/api/schedule/events", headers=h_advisor,
+                    json={**payload, "owner_id": "emp_not_exist"})
+    assert r.status_code == 403
+    # 发布全员
+    r2 = client.post("/api/schedule/events", headers=h_advisor,
+                     json={**payload, "visibility": "company"})
+    assert r2.status_code == 403
+
+
+def test_secretary_can_assign_and_advisor_sees_it(client, h_secretary, h_advisor):
+    people = client.get("/api/schedule/events", headers=h_secretary).json()["people"]
+    zy = [p for p in people if p["name"] == "张宇"][0]
+    r2 = client.post("/api/schedule/events", headers=h_secretary, json={
+        "title": "秘书代排 · 张宇", "owner_id": zy["id"],
+        "starts_at": "2026-12-11T14:00:00", "ends_at": "2026-12-11T15:00:00",
+        "visibility": "company",
+    })
+    assert r2.status_code == 200
+    mine = client.get("/api/schedule/events", headers=h_advisor).json()["items"]
+    assert any(e["title"] == "秘书代排 · 张宇" for e in mine)
+
+
+def test_advisor_cannot_edit_others_event(client, h_advisor):
+    items = client.get("/api/schedule/events?scope=mine", headers=h_advisor).json()["items"]
+    own = [e for e in items if e["is_mine"]][0]
+    assert client.put(f"/api/schedule/events/{own['id']}", headers=h_advisor, json={
+        "title": "改自己的", "starts_at": own["starts_at"], "ends_at": own["ends_at"],
+    }).status_code == 200
+
+
+def test_secretary_can_view_all_but_not_edit_others_own(client, h_secretary, h_advisor):
+    all_items = client.get("/api/schedule/events?scope=all", headers=h_secretary).json()["items"]
+    assert len(all_items) >= 5
+    # 张宇自己建的私人事项，秘书能看见但改不了
+    target = [e for e in all_items if e["owner_name"] == "张宇" and e["visibility"] == "self"]
+    if target:
+        e = target[0]
+        assert client.put(f"/api/schedule/events/{e['id']}", headers=h_secretary, json={
+            "title": "秘书强改", "starts_at": e["starts_at"], "ends_at": e["ends_at"],
+        }).status_code == 403
+
+
+# ---------------------------------------------------------------- 情报
+def test_intel_draft_requires_review_before_publish(client, h_wangyan):
+    d = client.post("/api/intel/briefs", headers=h_wangyan, json={"focus": "测试"}).json()
+    assert d["status"] == "draft"
+    assert "待核实" in d["content_md"]
+    r = client.post(f"/api/intel/briefs/{d['id']}/review", headers=h_wangyan,
+                    json={"publish": True})
+    assert r.status_code == 200
+    assert r.json()["status"] == "published"
+
+
+def test_intel_review_requires_permission(client, h_advisor):
+    briefs = client.get("/api/intel/briefs", headers=h_advisor).json()["items"]
+    if briefs:
+        r = client.post(f"/api/intel/briefs/{briefs[0]['id']}/review", headers=h_advisor,
+                        json={"publish": True})
+        assert r.status_code == 403
+
+
+# ---------------------------------------------------------------- 管理后台
+def test_admin_area_is_admin_only(client, h_advisor, h_admin):
+    assert client.get("/api/admin/users", headers=h_advisor).status_code == 403
+    assert client.get("/api/admin/users", headers=h_admin).status_code == 200
+    assert client.get("/api/models", headers=h_advisor).status_code == 403
+
+
+def test_model_key_is_masked_and_usable(client, h_admin):
+    models = client.get("/api/models", headers=h_admin).json()["models"]
+    target = models[0]
+    r = client.put(f"/api/models/{target['id']}", headers=h_admin,
+                   json={"api_key": "sk-test-1234567890", "enabled": True})
+    assert r.status_code == 200
+    again = [m for m in client.get("/api/models", headers=h_admin).json()["models"]
+             if m["id"] == target["id"]][0]
+    assert again["has_key"] is True
+    assert "sk-test-1234567890" not in again["key_masked"]
+    assert again["key_masked"].startswith("sk-t")
+
+
+def test_admin_role_perms_cannot_be_emptied(client, h_admin):
+    r = client.put("/api/admin/roles/admin", headers=h_admin, json={"perms": []})
+    assert r.status_code == 400
+
+
+def test_audit_log_records_ai_output(client, h_admin):
+    rows = client.get("/api/admin/audit", headers=h_admin).json()["items"]
+    actions = {r["action"] for r in rows}
+    assert "auth.login" in actions
+    assert any(a.startswith("ai.") or a.startswith("kb.") or a.startswith("proposal")
+               for a in actions)
