@@ -80,13 +80,13 @@ def test_proposal_only_owner_can_see_without_manage(client, h_advisor, h_secreta
     assert client.get("/api/proposals", headers=h_secretary).json()["items"] == []
 
 
-def test_proposal_review_requires_permission(client, h_advisor, h_wangyan):
+def test_proposal_review_requires_permission(client, h_advisor, h_shenyan):
     p = client.post("/api/proposals", headers=h_advisor,
                     json={"title": "待复核方案", "profile": _profile()}).json()
     client.post(f"/api/proposals/{p['id']}/submit", headers=h_advisor)
     assert client.post(f"/api/proposals/{p['id']}/review", headers=h_advisor,
                        json={"approve": True}).status_code == 403
-    ok = client.post(f"/api/proposals/{p['id']}/review", headers=h_wangyan,
+    ok = client.post(f"/api/proposals/{p['id']}/review", headers=h_shenyan,
                      json={"approve": True, "note": "已核对"}).json()
     assert ok["status"] == "approved"
 
@@ -97,7 +97,7 @@ def test_advisor_sees_only_own_and_published(client, h_advisor):
     assert items
     for e in items:
         assert e["owner_id"] == e["owner_id"]  # 结构存在
-        assert (e["visibility"] == "company") or (e["owner_name"] == "张宇"), \
+        assert (e["visibility"] == "company") or (e["owner_name"] == "周予"), \
             f"顾问不应看到他人私人日程：{e['title']} / {e['owner_name']}"
 
 
@@ -123,15 +123,15 @@ def test_advisor_cannot_assign_or_publish(client, h_advisor):
 
 def test_secretary_can_assign_and_advisor_sees_it(client, h_secretary, h_advisor):
     people = client.get("/api/schedule/events", headers=h_secretary).json()["people"]
-    zy = [p for p in people if p["name"] == "张宇"][0]
+    zy = [p for p in people if p["name"] == "周予"][0]
     r2 = client.post("/api/schedule/events", headers=h_secretary, json={
-        "title": "秘书代排 · 张宇", "owner_id": zy["id"],
+        "title": "秘书代排 · 周予", "owner_id": zy["id"],
         "starts_at": "2026-12-11T14:00:00", "ends_at": "2026-12-11T15:00:00",
         "visibility": "company",
     })
     assert r2.status_code == 200
     mine = client.get("/api/schedule/events", headers=h_advisor).json()["items"]
-    assert any(e["title"] == "秘书代排 · 张宇" for e in mine)
+    assert any(e["title"] == "秘书代排 · 周予" for e in mine)
 
 
 def test_advisor_cannot_edit_others_event(client, h_advisor):
@@ -145,8 +145,8 @@ def test_advisor_cannot_edit_others_event(client, h_advisor):
 def test_secretary_can_view_all_but_not_edit_others_own(client, h_secretary, h_advisor):
     all_items = client.get("/api/schedule/events?scope=all", headers=h_secretary).json()["items"]
     assert len(all_items) >= 5
-    # 张宇自己建的私人事项，秘书能看见但改不了
-    target = [e for e in all_items if e["owner_name"] == "张宇" and e["visibility"] == "self"]
+    # 周予自己建的私人事项，秘书能看见但改不了
+    target = [e for e in all_items if e["owner_name"] == "周予" and e["visibility"] == "self"]
     if target:
         e = target[0]
         assert client.put(f"/api/schedule/events/{e['id']}", headers=h_secretary, json={
@@ -155,11 +155,11 @@ def test_secretary_can_view_all_but_not_edit_others_own(client, h_secretary, h_a
 
 
 # ---------------------------------------------------------------- 情报
-def test_intel_draft_requires_review_before_publish(client, h_wangyan):
-    d = client.post("/api/intel/briefs", headers=h_wangyan, json={"focus": "测试"}).json()
+def test_intel_draft_requires_review_before_publish(client, h_shenyan):
+    d = client.post("/api/intel/briefs", headers=h_shenyan, json={"focus": "测试"}).json()
     assert d["status"] == "draft"
     assert "待核实" in d["content_md"]
-    r = client.post(f"/api/intel/briefs/{d['id']}/review", headers=h_wangyan,
+    r = client.post(f"/api/intel/briefs/{d['id']}/review", headers=h_shenyan,
                     json={"publish": True})
     assert r.status_code == 200
     assert r.json()["status"] == "published"
@@ -204,3 +204,29 @@ def test_audit_log_records_ai_output(client, h_admin):
     assert "auth.login" in actions
     assert any(a.startswith("ai.") or a.startswith("kb.") or a.startswith("proposal")
                for a in actions)
+
+
+def test_static_assets_ship_real_bytes(client):
+    """页面资源必须带正文。
+
+    回归背景：以前用 StaticFiles，沙箱的文件代理失效后响应头发出 200、正文 0 字节，
+    浏览器白屏。现在改为启动时读入内存，这条测试防止有人改回流式读文件。
+    """
+    for path, least in (("/", 3000), ("/style.css", 20000), ("/app.js", 60000)):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert len(r.content) >= least, f"{path} 正文只有 {len(r.content)} 字节"
+    assert "云舟" in client.get("/").text
+
+
+def test_static_etag_returns_304(client):
+    first = client.get("/style.css")
+    etag = first.headers["etag"]
+    again = client.get("/style.css", headers={"If-None-Match": etag})
+    assert again.status_code == 304
+
+
+def test_unknown_route_falls_back_to_index(client):
+    # 前端用 hash 路由，未知路径回首页；但真正的文件缺失要 404
+    assert client.get("/some/deep/link").status_code == 200
+    assert client.get("/missing.css").status_code == 404

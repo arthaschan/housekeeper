@@ -1,4 +1,4 @@
-"""王炎 AI 工作站 · 服务入口。
+"""云舟 AI 工作站 · 服务入口。
 
 启动顺序：建表 → 种子数据（含素材导入）→ 注册路由 → 挂静态资源。
 任何一步失败都能定位到具体环节，而不是笼统的一个 500。
@@ -10,9 +10,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
-from app import config
+from app import config, webstatic
 from app.core.security import PermissionDenied
 from app.db import init_db, is_seeded
 from app.llm import registry
@@ -20,6 +19,10 @@ from app.routers import admin, auth, intel, kb, models, proposal, schedule, work
 from app.routers.deps import domain_error_handler, permission_error_handler
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+#: 模块导入时就把静态资源读进内存（此时执行上下文一定有效）。
+#: 请求阶段不再碰文件系统，沙箱的文件代理失效也不会白屏。
+STATIC_BYTES = webstatic.load(WEB_DIR)
 
 
 @asynccontextmanager
@@ -36,12 +39,13 @@ async def lifespan(app: FastAPI):
 
     rt = config.runtime_profile()
     print(f"[boot] 运行模式：大模型={rt['llm']}（{rt.get('llm_name') or '未配置'}） 文档={rt['docs']}")
+    print(f"[boot] 静态资源已驻内存：{STATIC_BYTES} 字节（{len(webstatic._CACHE)} 个文件）")
     print(f"[boot] 工作台：http://{config.HOST}:{config.PORT}/")
     yield
 
 
 app = FastAPI(
-    title="王炎 AI 工作站",
+    title="云舟 AI 工作站",
     version="1.0.0",
     description="培训知识库 · 保险方案制作 · 金融情报 · 日程任务",
     lifespan=lifespan,
@@ -80,22 +84,23 @@ def health():
 @app.get("/api/meta")
 def meta():
     return {
-        "product": "王炎 AI 工作站",
+        "product": "云舟 AI 工作站",
         "version": "1.0.0",
         "build": config.BUILD_ID,
-        "tenant": "uhope",
+        "tenant": "yunzhou",
         "runtime": config.runtime_profile(),
         "demo_accounts": [
-            {"name": "王炎", "role": "总经理", "account": "wangyan", "password": "123456"},
-            {"name": "何静", "role": "秘书", "account": "mishu", "password": "123456"},
-            {"name": "张宇", "role": "顾问", "account": "zhangyu", "password": "123456"},
-            {"name": "陈默", "role": "系统管理员", "account": "admin", "password": "123456"},
+            {"name": "沈砚", "role": "总经理", "account": "shenyan", "password": "123456"},
+            {"name": "许清", "role": "秘书", "account": "xuqing", "password": "123456"},
+            {"name": "周予", "role": "顾问", "account": "zhouyu", "password": "123456"},
+            {"name": "顾行", "role": "系统管理员", "account": "admin", "password": "123456"},
         ],
     }
 
 
 if WEB_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
+    # 兜底路由必须最后注册：精确的 /api/* 路由先匹配，这里只接页面与静态文件
+    app.include_router(webstatic.build_router())
 
 
 def main() -> None:
