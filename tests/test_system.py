@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+_TENANT = "ten_yunzhou"
+
 
 # ---------------------------------------------------------------- 知识库
 def test_health_and_bootstrap(client):
@@ -230,3 +232,66 @@ def test_unknown_route_falls_back_to_index(client):
     # 前端用 hash 路由，未知路径回首页；但真正的文件缺失要 404
     assert client.get("/some/deep/link").status_code == 200
     assert client.get("/missing.css").status_code == 404
+
+
+# ---------------------------------------------------------------- 情报采集
+def _ins_item(title: str, url: str, *, channel="hkma_api", tier=1, day="2026-12-08",
+              summary=""):
+    from app.db import insert, new_id, now_iso
+    from app.intel.collect import _hash
+    insert("intel_item", {
+        "id": new_id("itm"), "tenant_id": _TENANT, "channel": channel, "tier": tier,
+        "source_name": channel, "title": title, "url": url, "published_at": day,
+        "fetched_at": now_iso(), "summary": summary, "payload": "{}",
+        "content_hash": _hash(title, summary), "status": "new",
+    })
+
+
+def test_intel_noise_is_filtered(client):
+    """例行票据投标结果不该出现在简报候选里，政策类要留下。"""
+    from app.intel.compose import select_items
+    _ins_item("Exchange Fund Bills Tender Results", "https://example.com/noise1", day="2026-11-10")
+    _ins_item("Results of 2-year RMB HKSAR Government Bonds tender",
+              "https://example.com/noise2", day="2026-11-10")
+    _ins_item("HKMA announces new liquidity facility for offshore RMB",
+              "https://example.com/keep1", day="2026-11-10")
+    picked = select_items(_TENANT, "2026-11-09", "2026-11-11")
+    titles = [p["title"] for p in picked]
+    assert "HKMA announces new liquidity facility for offshore RMB" in titles
+    assert not any("Tender Results" in t for t in titles)
+    assert not any("tender" in t.lower() for t in titles)
+
+
+def test_intel_cross_language_dedupe(client):
+    """同一件事的中英两稿只留一条，中文版挂成对照链接。"""
+    from app.intel.compose import select_items
+    _ins_item("HKMA announces the introduction of Offshore Renminbi 7-day Liquidity Tender",
+              "https://example.com/en1", tier=1, day="2026-11-15")
+    _ins_item("金管局推出七天離岸人民幣流動資金投標安排",
+              "https://example.com/zh1", channel="info_gov", tier=2, day="2026-11-15")
+    picked = select_items(_TENANT, "2026-11-14", "2026-11-16")
+    hits = [p for p in picked if "Liquidity Tender" in p["title"]
+            or "流動資金投標" in p["title"]]
+    assert len(hits) == 1, hits
+    assert hits[0]["tier"] == 1, "保留官方原稿，而不是转载稿"
+    assert hits[0].get("alt_zh"), "应附带中文版链接"
+
+
+def test_intel_channels_report_gaps(client, h_shenyan):
+    """抓不到的通道必须显式报缺口，而不是悄悄没有内容。"""
+    d = client.get("/api/intel/items", headers=h_shenyan).json()
+    channels = {c["channel"]: c for c in d["channels"]}
+    assert "hkma_api" in channels and "ia_site" in channels
+    assert channels["ia_site"]["transport"] == "html"
+
+
+def test_intel_generate_uses_collected_items(client, h_shenyan):
+    """简报里的事实与链接必须来自采集库，不能是模型编的。"""
+    _ins_item("HKMA announces new liquidity facility for offshore RMB",
+              "https://example.com/facts-1", day="2026-12-08")
+    r = client.post("/api/intel/briefs", headers=h_shenyan,
+                    json={"brief_date": "2026-12-09", "focus": "", "refresh": False})
+    assert r.status_code == 200
+    body = r.json()["content_md"]
+    assert "https://example.com/facts-1" in body
+    assert "HKMA announces new liquidity facility" in body

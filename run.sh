@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 王炎 AI 工作站 · 一键启动
+# 云舟 AI 工作站 · 一键启动
 set -euo pipefail
 cd "$(dirname "$0")"
 

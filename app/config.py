@@ -25,7 +25,7 @@ def _flag(key: str, default: bool = False) -> bool:
 
 
 APP_ENV = _env("APP_ENV", "dev")
-APP_SECRET = _env("APP_SECRET", "wangyan-workstation-dev-secret")
+APP_SECRET = _env("APP_SECRET", "shenyan-workstation-dev-secret")
 HOST = _env("HOST", "127.0.0.1")
 PORT = int(_env("PORT", "8030"))
 
@@ -38,7 +38,7 @@ if not DATA_DIR.is_absolute():
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "workstation.db"
 
-#: 素材目录：王炎的培训资料、方案、情报原稿都放这里，导入时读它
+#: 素材目录：团队的培训资料、方案、情报原稿都放这里，导入时读它
 CORPUS_DIR = Path(_env("CORPUS_DIR", "corpus"))
 if not CORPUS_DIR.is_absolute():
     CORPUS_DIR = ROOT / CORPUS_DIR

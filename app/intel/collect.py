@@ -1,0 +1,283 @@
+"""情报采集：只认官方通道，抓不到也要留下证据。
+
+设计原则（和「让大模型上网搜一遍」的区别）
+------------------------------------------
+1. **通道固定**：每个来源一条 adapter，端点是写死的官方 API / RSS，不靠模型临场决定去搜什么。
+   同样的问题跑两次，结果集一样，可复现。
+2. **结构化落库**：标题、链接、公告日、摘要、原始字段全部入 `intel_item`，
+   不是一坨 Markdown。这样才能去重、能判断「这条是不是新的」。
+3. **抓不到就记缺口**：`intel_channel.last_error` 必须落库。
+   保监局整站在 Cloudflare 后面，程序访问一律 403——这个事实本身要显示在界面上，
+   而不是悄悄少一个板块。
+4. **不编**：采集不到事实时，简报里就写「本期无新增」，绝不生成看起来像新闻的句子。
+"""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import re
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta
+
+from app.db import insert, new_id, now_iso, q, q1, today, update
+
+UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+)
+TIMEOUT = 15
+
+#: 通道登记：channel, 名称, 层级, 传输方式, 端点
+CHANNELS = [
+    ("hkma_api", "香港金管局 · 新闻稿（官方 API）", 1, "api",
+     "https://api.hkma.gov.hk/public/press-releases"),
+    ("fed_rss", "美联储 · 新闻稿（RSS）", 1, "rss",
+     "https://www.federalreserve.gov/feeds/press_all.xml"),
+    ("ccpr", "中国货币网 · 人民币中间价（JSON）", 1, "api",
+     "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json"),
+    ("info_gov", "香港政府新闻公报（RSS）", 2, "rss",
+     "https://www.info.gov.hk/gia/rss/general_zh.xml"),
+    ("ia_site", "香港保监局 · 新闻稿（官网）", 1, "html",
+     "https://www.ia.org.hk/en/infocenter/press_releases.html"),
+]
+
+INFO_GOV_KEYWORDS = ("保險", "保险", "金管局", "金融管理局", "外匯", "外汇",
+                     "利率", "港元", "人民幣", "人民币", "跨境")
+
+
+class ChannelBlocked(RuntimeError):
+    """通道被拦截或不可用——要原样告诉用户，不要降级成「今天没新闻」。"""
+
+
+def _get(url: str, *, accept_json: bool = False) -> bytes:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": UA,
+            "Accept": "application/json,text/html;q=0.9,*/*;q=0.8" if accept_json else
+                      "text/html,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9,zh-HK;q=0.8",
+            "Accept-Encoding": "gzip",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            raw = resp.read()
+            if resp.headers.get("Content-Encoding") == "gzip":
+                raw = gzip.decompress(raw)
+            return raw
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 401, 429):
+            raise ChannelBlocked(f"HTTP {e.code}：站点拒绝程序访问（WAF / 人机校验）") from e
+        raise ChannelBlocked(f"HTTP {e.code}") from e
+    except urllib.error.URLError as e:
+        raise ChannelBlocked(f"网络不可达：{e.reason}") from e
+
+
+def _hash(*parts: str) -> str:
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:32]
+
+
+# ------------------------------------------------------------------ adapters
+def _hkma_api(day_from: str, day_to: str) -> list[dict]:
+    url = (f"https://api.hkma.gov.hk/public/press-releases?lang=en"
+           f"&from={day_from}&to={day_to}&pagesize=100")
+    data = json.loads(_get(url, accept_json=True))
+    out = []
+    for r in (data.get("result") or {}).get("records") or []:
+        title = (r.get("title") or "").strip()
+        link = (r.get("link") or "").strip()
+        if not title or not link:
+            continue
+        out.append({
+            "title": title, "url": link, "published_at": r.get("date") or "",
+            "summary": "", "payload": r,
+        })
+    return out
+
+
+def _fed_rss(day_from: str, day_to: str) -> list[dict]:
+    raw = _get("https://www.federalreserve.gov/feeds/press_all.xml")
+    root = ET.fromstring(raw)
+    out = []
+    for item in root.iter("item"):
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        pub = (item.findtext("pubDate") or "").strip()
+        desc = re.sub(r"<[^>]+>", " ", item.findtext("description") or "")
+        desc = re.sub(r"\s+", " ", desc).strip()
+        if not title or not link:
+            continue
+        iso = ""
+        try:
+            iso = datetime.strptime(pub[:16].strip(), "%a, %d %b %Y").date().isoformat()
+        except ValueError:
+            pass
+        if iso and not (day_from <= iso <= day_to):
+            continue
+        out.append({
+            "title": title, "url": link, "published_at": iso,
+            "summary": desc[:400], "payload": {"pubDate": pub},
+        })
+    return out
+
+
+def _ccpr(day_from: str, day_to: str) -> list[dict]:
+    """中间价：官方定盘价，一个 JSON 拿全，比从网页上抄数字可靠。"""
+    data = json.loads(_get(
+        "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json",
+        accept_json=True,
+    ))
+    recs = data.get("records") or []
+    want = {"USD/CNY", "HKD/CNY", "EUR/CNY", "JPY/CNY", "GBP/CNY"}
+    picked = [r for r in recs if r.get("vrtEName") in want]
+    if not picked:
+        return []
+    shown = data.get("head", {}).get("showDateForCn") or today() if isinstance(data.get("head"), dict) else today()
+    bits = []
+    for r in picked:
+        bp = r.get("bpDouble")
+        arrow = "" if bp in (None, "", 0) else ("（上调 %g 基点）" % bp if bp > 0 else "（下调 %g 基点）" % abs(bp))
+        bits.append(f"{r.get('vrtEName')} {r.get('price')}{arrow}")
+    summary = "；".join(bits)
+    return [{
+        "title": f"人民币中间价 · {shown}",
+        "url": "https://www.chinamoney.com.cn/chinese/bkccpr/",
+        "published_at": str(shown)[:10] if re.match(r"\d{4}-\d{2}-\d{2}", str(shown)) else today(),
+        "summary": summary,
+        "payload": {"head": data.get("head"), "records": picked},
+    }]
+
+
+def _info_gov_rss(day_from: str, day_to: str) -> list[dict]:
+    raw = _get("https://www.info.gov.hk/gia/rss/general_zh.xml")
+    root = ET.fromstring(raw)
+    out = []
+    for item in root.iter("item"):
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        pub = (item.findtext("pubDate") or "").strip()
+        if not title or not link:
+            continue
+        if not any(k in title for k in INFO_GOV_KEYWORDS):
+            continue
+        iso = ""
+        m = re.search(r"(\d{2}) (\w{3}) (\d{4})", pub)
+        if m:
+            try:
+                iso = datetime.strptime(" ".join(m.groups()), "%d %b %Y").date().isoformat()
+            except ValueError:
+                iso = ""
+        if iso and not (day_from <= iso <= day_to):
+            continue
+        out.append({
+            "title": title, "url": link, "published_at": iso,
+            "summary": "", "payload": {"pubDate": pub},
+        })
+    return out
+
+
+def _ia_site(day_from: str, day_to: str) -> list[dict]:
+    """保监局：目前程序访问被 Cloudflare 拦，如实抛错，交由界面显示缺口。"""
+    _get("https://www.ia.org.hk/en/infocenter/press_releases.html")
+    # 万一将来放开，按日期后缀解析
+    raise ChannelBlocked("可达但未解析（保监局页面结构变更，需补解析规则）")
+
+
+ADAPTERS = {
+    "hkma_api": _hkma_api,
+    "fed_rss": _fed_rss,
+    "ccpr": _ccpr,
+    "info_gov": _info_gov_rss,
+    "ia_site": _ia_site,
+}
+
+
+# ------------------------------------------------------------------ 台账
+def ensure_channels(tenant_id: str) -> None:
+    for channel, name, tier, transport, endpoint in CHANNELS:
+        if q1("SELECT id FROM intel_channel WHERE tenant_id = ? AND channel = ?",
+              (tenant_id, channel)):
+            continue
+        insert("intel_channel", {
+            "id": new_id("chn"), "tenant_id": tenant_id, "channel": channel,
+            "source_name": name, "tier": tier, "transport": transport,
+            "endpoint": endpoint, "enabled": 1,
+        })
+
+
+def list_channels(tenant_id: str) -> list[dict]:
+    ensure_channels(tenant_id)
+    return q("SELECT * FROM intel_channel WHERE tenant_id = ? ORDER BY tier, channel",
+             (tenant_id,))
+
+
+def save_items(tenant_id: str, channel: str, items: list[dict]) -> int:
+    """按 (url, 内容哈希) 去重写入；返回真正新增的条数。"""
+    src = q1("SELECT source_name, tier FROM intel_channel WHERE tenant_id = ? AND channel = ?",
+             (tenant_id, channel)) or {}
+    added = 0
+    for it in items:
+        h = _hash(it["title"], it.get("summary") or "")
+        if q1("""SELECT id FROM intel_item WHERE tenant_id = ? AND url = ? AND content_hash = ?""",
+              (tenant_id, it["url"], h)):
+            continue
+        insert("intel_item", {
+            "id": new_id("itm"), "tenant_id": tenant_id, "channel": channel,
+            "tier": int(src.get("tier") or 1), "source_name": src.get("source_name") or channel,
+            "title": it["title"][:400], "url": it["url"],
+            "published_at": it.get("published_at") or "",
+            "fetched_at": now_iso(), "summary": (it.get("summary") or "")[:1200],
+            "payload": json.dumps(it.get("payload") or {}, ensure_ascii=False)[:8000],
+            "content_hash": h, "status": "new",
+        })
+        added += 1
+    return added
+
+
+def collect(tenant_id: str, *, days: int = 1) -> dict:
+    """跑一遍所有通道。返回每条通道的结果，失败也返回。"""
+    ensure_channels(tenant_id)
+    day_to = today()
+    day_from = (date.fromisoformat(day_to) - timedelta(days=max(days, 0))).isoformat()
+    results = []
+    for ch in list_channels(tenant_id):
+        if not ch["enabled"]:
+            continue
+        fn = ADAPTERS.get(ch["channel"])
+        if fn is None:
+            continue
+        row = {"channel": ch["channel"], "source_name": ch["source_name"],
+               "tier": ch["tier"], "transport": ch["transport"]}
+        try:
+            items = fn(day_from, day_to)
+            added = save_items(tenant_id, ch["channel"], items)
+            update("intel_channel", {"id": ch["id"]}, {
+                "last_run_at": now_iso(), "last_ok_at": now_iso(),
+                "last_error": "", "item_count": int(ch["item_count"] or 0) + added,
+            })
+            row.update({"ok": True, "fetched": len(items), "added": added})
+        except ChannelBlocked as e:
+            update("intel_channel", {"id": ch["id"]},
+                   {"last_run_at": now_iso(), "last_error": str(e)})
+            row.update({"ok": False, "fetched": 0, "added": 0, "error": str(e)})
+        except Exception as e:  # 解析失败也要落库，否则下次还是同一个坑
+            update("intel_channel", {"id": ch["id"]},
+                   {"last_run_at": now_iso(), "last_error": f"{type(e).__name__}: {e}"})
+            row.update({"ok": False, "fetched": 0, "added": 0,
+                        "error": f"{type(e).__name__}: {e}"})
+        results.append(row)
+    return {"window": {"from": day_from, "to": day_to}, "channels": results}
+
+
+def list_items(tenant_id: str, *, on_date: str = "", limit: int = 60) -> list[dict]:
+    if on_date:
+        return q("""SELECT * FROM intel_item WHERE tenant_id = ? AND published_at >= ?
+                     ORDER BY tier, published_at DESC, fetched_at DESC LIMIT ?""",
+                 (tenant_id, on_date, limit))
+    return q("""SELECT * FROM intel_item WHERE tenant_id = ?
+                 ORDER BY published_at DESC, fetched_at DESC LIMIT ?""",
+             (tenant_id, limit))

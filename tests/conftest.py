@@ -31,25 +31,25 @@ def client():
 
 def login(client: TestClient, account: str) -> dict:
     r = client.post("/api/auth/login", json={
-        "tenant": "uhope", "account": account, "password": "123456",
+        "tenant": "yunzhou", "account": account, "password": "123456",
     })
     assert r.status_code == 200, r.text
     return {"X-WS-Token": r.json()["token"]}
 
 
 @pytest.fixture(scope="session")
-def h_wangyan(client):
-    return login(client, "wangyan")
+def h_shenyan(client):
+    return login(client, "shenyan")
 
 
 @pytest.fixture(scope="session")
 def h_secretary(client):
-    return login(client, "mishu")
+    return login(client, "xuqing")
 
 
 @pytest.fixture(scope="session")
 def h_advisor(client):
-    return login(client, "zhangyu")
+    return login(client, "zhouyu")
 
 
 @pytest.fixture(scope="session")

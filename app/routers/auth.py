@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 class LoginIn(BaseModel):
-    tenant: str = "uhope"
+    tenant: str = "yunzhou"
     account: str
     password: str
 

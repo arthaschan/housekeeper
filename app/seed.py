@@ -1,6 +1,6 @@
 """种子数据：租户、角色、账号、知识空间、情报来源、教学样板、日程。
 
-导入策略：优先从王炎现有的「AI工作站」目录复制素材到本项目的 corpus/，
+导入策略：优先从指定的素材目录复制到本项目的 corpus/，
 再建索引；源目录不存在时跳过，只保留样板数据 —— 任何情况下都能起服务。
 """
 from __future__ import annotations
@@ -17,8 +17,9 @@ from app.llm import registry
 from app.modules.loader import read_text, scan
 from app.rag.ingest import ingest_document
 
-TENANT_ID = "ten_uhope"
-SOURCE_ROOT = Path("/Users/arthas/Documents/0 创业/王炎/AI工作站")
+TENANT_ID = "ten_yunzhou"
+#: 素材来源目录：由环境变量 SOURCE_ROOT 指定，缺省时跳过导入（不写死在代码里）
+SOURCE_ROOT = Path(config._env("SOURCE_ROOT", str(config.ROOT / "corpus_inbox")))
 
 ROLES = [
     {
@@ -52,12 +53,12 @@ ROLES = [
 ]
 
 USERS = [
-    ("admin", "陈默", "系统管理员", "admin", "管账号、角色与模型密钥"),
-    ("wangyan", "王炎", "总经理", "gm", "UHOPE 区域 · 团队负责人"),
-    ("mishu", "何静", "秘书", "secretary", "总经理秘书 · 负责团队排期"),
-    ("zhangyu", "张宇", "资深顾问", "advisor", "MDRT · 高净值客户"),
-    ("liangchen", "梁辰", "顾问", "advisor", "储蓄与教育金"),
-    ("xiaoyu", "苏晓宇", "新人顾问", "advisor", "入职 3 个月"),
+    ("admin", "顾行", "系统管理员", "admin", "管账号、角色与模型密钥"),
+    ("shenyan", "沈砚", "总经理", "gm", "云舟团队 · 团队负责人"),
+    ("xuqing", "许清", "秘书", "secretary", "总经理秘书 · 负责团队排期"),
+    ("zhouyu", "周予", "资深顾问", "advisor", "MDRT · 高净值客户"),
+    ("linche", "林澈", "顾问", "advisor", "储蓄与教育金"),
+    ("jiangxiao", "江晓", "新人顾问", "advisor", "入职 3 个月"),
 ]
 
 INTEL_SOURCES = [
@@ -263,7 +264,7 @@ def _mk_users() -> None:
                 "tenant_id": TENANT_ID,
                 "name": name,
                 "account": account,
-                "email": f"{account}@uhope.example",
+                "email": f"{account}@yunzhou.example",
                 "mobile": "",
                 "password_hash": hash_password("123456"),
                 "role_code": role,
@@ -312,7 +313,7 @@ def _mk_sources() -> None:
 
 
 def _copy_corpus() -> dict:
-    """把王炎现有素材复制进项目 corpus/，返回各类目的落盘路径。"""
+    """把指定素材复制进项目 corpus/，返回各类目的落盘路径。"""
     mapping = {
         "training": ("01培训知识库", config.CORPUS_DIR / "培训知识库"),
         "intel": ("03金融情报", config.CORPUS_DIR / "金融情报"),
@@ -404,15 +405,15 @@ def _mk_schedule() -> dict:
         return (base + timedelta(days=days, hours=hh, minutes=mm)).isoformat()
 
     events = [
-        ("wangyan", "wangyan", "区域周会 · 上周数据与本周动作", iso(0, 9, 30), iso(0, 11, 0), "meeting", "company", "会议室 A / 线上同步"),
-        ("wangyan", "mishu", "高净值客户面谈 · 陈先生（教育金）", iso(1, 14, 0), iso(1, 15, 30), "client", "self", "中环办公室"),
-        ("wangyan", "wangyan", "培训复盘 · 最后一公里课件", iso(2, 16, 30), iso(2, 18, 0), "training", "company", "线上"),
-        ("mishu", "mishu", "新人陪访安排 · 苏晓宇", iso(1, 10, 0), iso(1, 11, 0), "work", "company", "会议室 B"),
-        ("mishu", "mishu", "客户资料归档与脱敏检查", iso(3, 15, 0), iso(3, 16, 30), "work", "self", ""),
-        ("zhangyu", "zhangyu", "客户 KYC · 制造业企业主", iso(1, 11, 0), iso(1, 12, 0), "client", "self", "客户公司"),
-        ("liangchen", "liangchen", "续保跟进 · 本周到期名单", iso(0, 15, 30), iso(0, 17, 0), "work", "self", ""),
-        ("xiaoyu", "xiaoyu", "三分钟自我介绍演练", iso(0, 18, 0), iso(0, 19, 0), "training", "self", "线上"),
-        ("xiaoyu", "mishu", "陪访 · 张宇带教", iso(1, 11, 0), iso(1, 12, 0), "client", "company", "客户公司"),
+        ("shenyan", "shenyan", "区域周会 · 上周数据与本周动作", iso(0, 9, 30), iso(0, 11, 0), "meeting", "company", "会议室 A / 线上同步"),
+        ("shenyan", "xuqing", "高净值客户面谈 · 陈先生（教育金）", iso(1, 14, 0), iso(1, 15, 30), "client", "self", "中环办公室"),
+        ("shenyan", "shenyan", "培训复盘 · 最后一公里课件", iso(2, 16, 30), iso(2, 18, 0), "training", "company", "线上"),
+        ("xuqing", "xuqing", "新人陪访安排 · 江晓", iso(1, 10, 0), iso(1, 11, 0), "work", "company", "会议室 B"),
+        ("xuqing", "xuqing", "客户资料归档与脱敏检查", iso(3, 15, 0), iso(3, 16, 30), "work", "self", ""),
+        ("zhouyu", "zhouyu", "客户 KYC · 制造业企业主", iso(1, 11, 0), iso(1, 12, 0), "client", "self", "客户公司"),
+        ("linche", "linche", "续保跟进 · 本周到期名单", iso(0, 15, 30), iso(0, 17, 0), "work", "self", ""),
+        ("jiangxiao", "jiangxiao", "三分钟自我介绍演练", iso(0, 18, 0), iso(0, 19, 0), "training", "self", "线上"),
+        ("jiangxiao", "xuqing", "陪访 · 周予带教", iso(1, 11, 0), iso(1, 12, 0), "client", "company", "客户公司"),
     ]
     for owner, creator, title, s, e, cat, vis, loc in events:
         insert(
@@ -427,11 +428,11 @@ def _mk_schedule() -> dict:
         )
 
     tasks = [
-        ("xiaoyu", "mishu", "完成三分钟自我介绍逐字稿（一事实一生活例一追问）", (base + timedelta(days=2)).strftime("%Y-%m-%d"), "high"),
-        ("liangchen", "liangchen", "整理本周客户异议清单，挑 3 条做示范话术", (base + timedelta(days=3)).strftime("%Y-%m-%d"), "normal"),
-        ("zhangyu", "zhangyu", "准备教育金对比表（同年龄、同币种、同缴费期）", (base + timedelta(days=1)).strftime("%Y-%m-%d"), "high"),
-        ("wangyan", "wangyan", "审阅本周金融情报稿，确认口径与待核实项", (base + timedelta(days=1)).strftime("%Y-%m-%d"), "high"),
-        ("mishu", "wangyan", "把下周客户面谈排进日程并通知顾问", (base + timedelta(days=4)).strftime("%Y-%m-%d"), "normal"),
+        ("jiangxiao", "xuqing", "完成三分钟自我介绍逐字稿（一事实一生活例一追问）", (base + timedelta(days=2)).strftime("%Y-%m-%d"), "high"),
+        ("linche", "linche", "整理本周客户异议清单，挑 3 条做示范话术", (base + timedelta(days=3)).strftime("%Y-%m-%d"), "normal"),
+        ("zhouyu", "zhouyu", "准备教育金对比表（同年龄、同币种、同缴费期）", (base + timedelta(days=1)).strftime("%Y-%m-%d"), "high"),
+        ("shenyan", "shenyan", "审阅本周金融情报稿，确认口径与待核实项", (base + timedelta(days=1)).strftime("%Y-%m-%d"), "high"),
+        ("xuqing", "shenyan", "把下周客户面谈排进日程并通知顾问", (base + timedelta(days=4)).strftime("%Y-%m-%d"), "normal"),
     ]
     for owner, creator, title, due, pri in tasks:
         insert(
@@ -447,10 +448,10 @@ def _mk_schedule() -> dict:
 
 
 def _seed_briefs() -> dict:
-    """把王炎现有的简报（已审 / 待审）落成情报记录，页面一打开就有真内容。"""
+    """把原始简报（已审 / 待审）落成情报记录，页面一打开就有真内容。"""
     if q1("SELECT id FROM intel_brief LIMIT 1"):
         return {"briefs": 0}
-    author = q1("SELECT id FROM employee WHERE tenant_id = ? AND account = 'wangyan'", (TENANT_ID,))
+    author = q1("SELECT id FROM employee WHERE tenant_id = ? AND account = 'shenyan'", (TENANT_ID,))
     author_id = (author or {}).get("id") or "seed"
     folder = config.CORPUS_DIR / "金融情报"
     n = 0
@@ -482,7 +483,7 @@ def _seed_briefs() -> dict:
 def seed_all() -> dict:
     insert(
         "tenant",
-        {"id": TENANT_ID, "code": "uhope", "name": "UHOPE 保险团队", "created_at": now_iso()},
+        {"id": TENANT_ID, "code": "yunzhou", "name": "云舟保险团队", "created_at": now_iso()},
     )
     _mk_roles()
     _mk_users()

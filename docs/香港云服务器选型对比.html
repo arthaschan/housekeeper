@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>香港云服务器选型与价格对比 · 50 人以内内部系统</title>
+<style>
+  :root{
+    --ink:#17273B; --ink-2:#3C4A5A; --muted:#6B7684; --line:#E2DCD1;
+    --copper:#B9542A; --sand:#F5F1E9; --paper:#FBFAF7;
+    --red:#B0392E; --green:#2F6B4F; --blue:#2E5A88;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:15px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1080px; margin:0 auto; padding:56px 40px 96px}
+
+  /* 页头 */
+  .kicker{font-size:12.5px; letter-spacing:.16em; color:var(--copper); font-weight:600; text-transform:uppercase}
+  h1{font-size:34px; line-height:1.3; margin:12px 0 10px; letter-spacing:-.01em}
+  .sub{font-size:16px; color:var(--ink-2); margin:0}
+  .meta{display:flex; gap:28px; flex-wrap:wrap; margin-top:22px; padding-top:18px; border-top:1px solid var(--line);
+        font-size:13px; color:var(--muted)}
+  .meta b{color:var(--ink); font-weight:600}
+
+  /* 结论卡 */
+  .verdict{margin:36px 0 8px; background:var(--ink); color:#F3EFE7; border-radius:4px; padding:30px 34px;
+           display:grid; grid-template-columns:1fr 300px; gap:32px; align-items:center}
+  .verdict h2{margin:0 0 8px; font-size:20px; font-weight:600; color:#fff}
+  .verdict p{margin:0; font-size:14.5px; color:#C9C2B6; line-height:1.8}
+  .verdict .fig{text-align:right; border-left:1px solid rgba(255,255,255,.18); padding-left:28px}
+  .verdict .fig .n{font-size:40px; font-weight:700; letter-spacing:-.02em; color:#fff; line-height:1.1}
+  .verdict .fig .n small{font-size:16px; font-weight:400; color:#C9C2B6}
+  .verdict .fig .l{font-size:12.5px; color:#A79F92; margin-top:6px}
+
+  /* 章节 */
+  h2.sec{font-size:20px; margin:56px 0 6px; display:flex; align-items:baseline; gap:12px}
+  h2.sec span.num{font-size:12px; color:var(--copper); letter-spacing:.1em; font-weight:600}
+  .sec-note{color:var(--muted); font-size:14px; margin:0 0 18px; max-width:74ch}
+
+  /* 表格 */
+  table{width:100%; border-collapse:collapse; font-size:13.5px; background:#fff;
+        border:1px solid var(--line); border-radius:3px; overflow:hidden}
+  caption{caption-side:bottom; text-align:left; padding-top:10px; font-size:12.5px; color:var(--muted)}
+  th{background:var(--sand); text-align:left; font-weight:600; color:var(--ink);
+     padding:11px 12px; border-bottom:1px solid var(--line); font-size:12.5px; white-space:nowrap}
+  td{padding:12px; border-bottom:1px solid #EFEBE3; vertical-align:top}
+  tbody tr:last-child td{border-bottom:0}
+  td.num, th.num{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+  tbody tr.pick{background:#FBF4EE}
+  tbody tr.pick td:first-child{box-shadow:inset 3px 0 0 var(--copper)}
+  .tag{display:inline-block; font-size:11px; padding:1px 7px; border-radius:2px; font-weight:600; vertical-align:1px}
+  .tag.best{background:#F3DED3; color:#8E3F1E}
+  .tag.warn{background:#EEE7DA; color:#7A5B2E}
+  .tag.no{background:#E9E4DC; color:#6B7684}
+  .tag.ok{background:#DDE9E2; color:#2F6B4F}
+
+  /* 柱状 */
+  .bars{margin:22px 0 6px; background:#fff; border:1px solid var(--line); padding:26px 28px 18px}
+  .bar-row{display:grid; grid-template-columns:210px 1fr 96px; align-items:center; gap:14px; margin-bottom:14px}
+  .bar-row .nm{font-size:13px; color:var(--ink-2)}
+  .bar-row .nm b{display:block; color:var(--ink); font-size:13.5px}
+  .bar-track{height:22px; background:#F3F0E9; position:relative; border-radius:2px}
+  .bar-fill{height:100%; border-radius:2px; background:var(--ink)}
+  .bar-fill.copper{background:var(--copper)}
+  .bar-fill.grey{background:#B9B2A6}
+  .bar-row .val{text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:var(--ink); font-weight:600}
+  .bar-note{font-size:12px; color:var(--muted); margin-top:6px}
+
+  /* 卡片网格 */
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:18px}
+  .card{background:#fff; border:1px solid var(--line); padding:22px 24px}
+  .card h3{margin:0 0 10px; font-size:15px; display:flex; align-items:center; gap:8px}
+  .card h3 .dot{width:8px; height:8px; border-radius:50%; background:var(--copper); flex:none}
+  .card p{margin:0 0 8px; font-size:13.5px; color:var(--ink-2)}
+  .card p:last-child{margin-bottom:0}
+  .card ul{margin:6px 0 0; padding-left:18px; font-size:13.5px; color:var(--ink-2)}
+  .card li{margin-bottom:5px}
+
+  /* 计算框 */
+  .calc{background:var(--sand); border-left:3px solid var(--ink); padding:22px 26px; margin:20px 0}
+  .calc h4{margin:0 0 10px; font-size:14px}
+  .calc .eq{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; line-height:2; color:var(--ink-2)}
+  .calc .eq b{color:var(--ink)}
+  .calc .res{margin-top:12px; padding-top:12px; border-top:1px dashed #CFC6B6; font-size:14px; color:var(--ink)}
+  .calc .res b{color:var(--copper); font-size:17px}
+
+  /* 建议清单 */
+  .rec{display:grid; gap:14px; margin-top:6px}
+  .rec-item{border:1px solid var(--line); background:#fff; padding:20px 24px; display:grid;
+            grid-template-columns:34px 1fr; gap:16px}
+  .rec-item .rank{width:26px; height:26px; border-radius:50%; background:var(--ink); color:#fff;
+                  font-size:12.5px; display:flex; align-items:center; justify-content:center; font-weight:600}
+  .rec-item.best .rank{background:var(--copper)}
+  .rec-item h3{margin:2px 0 6px; font-size:15.5px}
+  .rec-item p{margin:0 0 6px; font-size:13.5px; color:var(--ink-2)}
+  .rec-item p:last-child{margin-bottom:0}
+  .rec-item .why{font-size:12.5px; color:var(--muted)}
+
+  .foot{margin-top:64px; padding-top:20px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); line-height:1.9}
+
+  @media (max-width:860px){
+    .wrap{padding:36px 20px 64px}
+    h1{font-size:26px}
+    .verdict{grid-template-columns:1fr; padding:24px}
+    .verdict .fig{text-align:left; border-left:0; border-top:1px solid rgba(255,255,255,.18); padding:16px 0 0}
+    .grid2{grid-template-columns:1fr}
+    .bar-row{grid-template-columns:130px 1fr 78px}
+    table{font-size:12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="kicker">Cloud Sizing · Hong Kong Region</div>
+  <h1>香港云服务器选型与价格对比</h1>
+  <p class="sub">适用对象：云舟 AI 工作站（FastAPI + SQLite，学员／顾问 50 人以内）。同规格横向比价，含带宽、存储、快照与隐性费用。</p>
+
+  <div class="meta">
+    <span>询价日期 <b>2026-12-02</b></span>
+    <span>币种折算 <b>1 USD ≈ 7.1 CNY</b></span>
+    <span>统一基准 <b>2 核 4G / 80G SSD</b></span>
+    <span>价格性质 <b>公开目录价与在售活动价</b></span>
+  </div>
+
+  <!-- 结论 -->
+  <div class="verdict">
+    <div>
+      <h2>这个体量，CPU 和内存几乎不花钱，钱都花在带宽上</h2>
+      <p>50 人的内部系统，实测数据库 2.3 MB、资料库 33 MB、常驻内存不到 300 MB，2 核 4G 已经富余一倍以上。真正拉开价差的是「公网带宽怎么计费」：阿里云按固定带宽（5M 之后每 Mbps 跳 100 元/月），AWS 按流量（0.12 美元/GB，含每月 100 GB 免费额度）。</p>
+    </div>
+    <div class="fig">
+      <div class="n">¥958<small> / 年</small></div>
+      <div class="l">推荐方案：阿里云香港轻量 2 核 4G<br>200M 峰值带宽 · 不限流量</div>
+    </div>
+  </div>
+
+  <!-- 1. 资源需求 -->
+  <h2 class="sec"><span class="num">01</span>先确认要买多大</h2>
+  <p class="sec-note">不是凭感觉估的，是从现有代码和数据库直接量的。</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h3><span class="dot"></span>实测占用（本机开发库）</h3>
+      <ul>
+        <li>数据库 <b>2.3 MB</b>（15 张表，含 5 篇培训资料与索引）</li>
+        <li>资料库 <b>33 MB</b>（4 份 MDRT 讲义 + 课件 + 简报）</li>
+        <li>代码 <b>5,848 行</b>，无前端构建，纯静态文件</li>
+        <li>常驻内存 <b>&lt; 300 MB</b>，无 Redis、无独立数据库进程</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="dot"></span>50 人三年的增长预估</h3>
+      <ul>
+        <li>方案与简报：每人每月 20 份 × 8 KB ≈ <b>2 MB/月</b></li>
+        <li>上传的 PDF 资料：每月 3 GB 上限，含历史版本</li>
+        <li>三年数据总量 <b>约 25–40 GB</b>，80 GB 系统盘够用</li>
+        <li>结论：<b>2 核 4G / 80 GB</b> 是合适档位，2 核 2G 也能跑，但没有余量</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 2. 价格表 -->
+  <h2 class="sec"><span class="num">02</span>四个在售方案，同规格同口径</h2>
+  <p class="sec-note">只列真正能买到的组合。快照按 80 GB 盘、保留 7 天估算，单独标注，不与实例价混在一起。</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="min-width:200px">方案</th>
+        <th>规格</th>
+        <th class="num">实例</th>
+        <th class="num">存储</th>
+        <th class="num">带宽 / 流量</th>
+        <th class="num">快照</th>
+        <th class="num">年合计</th>
+        <th class="num">三年</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="pick">
+        <td><b>阿里云 · 香港轻量</b><br><span class="tag best">推荐</span> 200M 国际型</td>
+        <td>2 核 4G / 50G ESSD</td>
+        <td class="num">¥858</td>
+        <td class="num">含</td>
+        <td class="num">200M 峰值<br>不限流量</td>
+        <td class="num">≈¥100</td>
+        <td class="num"><b>¥958</b></td>
+        <td class="num">¥2,874</td>
+      </tr>
+      <tr>
+        <td><b>阿里云 · 香港 ECS</b><br><span class="tag warn">最便宜</span> 通用算力型 u1</td>
+        <td>2 核 4G / 80G ESSD Entry</td>
+        <td class="num">¥199</td>
+        <td class="num">含</td>
+        <td class="num">5M 固定<br>不限流量</td>
+        <td class="num">≈¥150</td>
+        <td class="num"><b>¥349</b></td>
+        <td class="num">¥1,047</td>
+      </tr>
+      <tr>
+        <td><b>AWS · Lightsail 香港</b><br>4 GB 套餐</td>
+        <td>2 vCPU / 4G / 80G SSD</td>
+        <td class="num">$288</td>
+        <td class="num">含</td>
+        <td class="num">含 4 TB/月<br>含固定 IPv4</td>
+        <td class="num">≈$48</td>
+        <td class="num"><b>¥2,386</b></td>
+        <td class="num">¥7,158</td>
+      </tr>
+      <tr>
+        <td><b>AWS · EC2 香港</b><br><span class="tag no">不推荐</span> t4g.medium 按需</td>
+        <td>2 vCPU / 4G（ARM）+ 80G gp3</td>
+        <td class="num">$406</td>
+        <td class="num">$101</td>
+        <td class="num">IPv4 $44<br>100 GB 后 $0.12/GB</td>
+        <td class="num">≈$48</td>
+        <td class="num"><b>¥4,257</b></td>
+        <td class="num">¥12,771</td>
+      </tr>
+    </tbody>
+    <caption>
+      美元部分按 7.1 折算；阿里云为中国站人民币报价，AWS 为 ap-east-1 美元目录价，均不含税。<br>
+      EC2 若买 3 年全预付预留实例（$12.50/月），计算部分降到约 $150/年，三年总成本降至 ¥7,300 左右——但仍高于 Lightsail，且锁三年。
+    </caption>
+  </table>
+
+  <!-- 3. 柱状 -->
+  <h2 class="sec"><span class="num">03</span>差多少：一年成本</h2>
+  <p class="sec-note">最贵方案是最便宜方案的 12 倍。这个倍数不是性能差 12 倍，是计费模型差 12 倍。</p>
+
+  <div class="bars">
+    <div class="bar-row">
+      <div class="nm"><b>阿里云 ECS u1</b>5M 固定带宽</div>
+      <div class="bar-track"><div class="bar-fill grey" style="width:8.2%"></div></div>
+      <div class="val">¥349</div>
+    </div>
+    <div class="bar-row">
+      <div class="nm"><b>阿里云轻量 200M</b>不限流量</div>
+      <div class="bar-track"><div class="bar-fill copper" style="width:22.5%"></div></div>
+      <div class="val">¥958</div>
+    </div>
+    <div class="bar-row">
+      <div class="nm"><b>AWS Lightsail</b>含 4 TB 流量</div>
+      <div class="bar-track"><div class="bar-fill" style="width:56.1%"></div></div>
+      <div class="val">¥2,386</div>
+    </div>
+    <div class="bar-row">
+      <div class="nm"><b>AWS EC2 按需</b>计算 + 存储 + IP</div>
+      <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
+      <div class="val">¥4,257</div>
+    </div>
+    <div class="bar-note">按年计；阿里云含快照估算，AWS 含 EBS 快照与公网 IPv4。</div>
+  </div>
+
+  <!-- 4. 带宽账 -->
+  <h2 class="sec"><span class="num">04</span>关键分歧：5M 到底够不够 50 个人</h2>
+  <p class="sec-note">这是 199 元方案唯一的硬伤，也是判断要不要多花 600 元的唯一依据。</p>
+
+  <div class="calc">
+    <h4>50 人早高峰同时打开系统，需要多长时间？</h4>
+    <div class="eq">
+      单次首屏（HTML + CSS + JS + 首屏接口） ≈ <b>300 KB</b><br>
+      早高峰并发假设（9:00–9:30） ≈ <b>10–20 人</b>同时刷新<br>
+      5 Mbps 固定带宽 = <b>0.625 MB/s</b>（串行吐数据）<br>
+      20 人 × 300 KB = 6 MB ÷ 0.625 MB/s ≈ <b>10 秒</b>（首屏白屏等待）
+    </div>
+    <div class="res">5M 在 10 人以下很顺，20 人同时刷新会明显卡顿；换成 <b>200M 峰值</b>，同样的 6 MB 只需 0.24 秒（理论值，共享带宽实际会更慢，但余量足够）。</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3><span class="dot"></span>月流量其实很小</h3>
+      <p>50 人 × 每天 40 次页面／接口 × 250 KB × 22 天 ≈ <b>11 GB</b>；加方案 PDF 下载约 <b>3 GB</b>，合计 <b>15 GB/月</b> 上下。</p>
+      <p>所以两家「流量额度」都远远用不完：阿里云不限量、Lightsail 含 4 TB、EC2 还有每月 100 GB 免费额度。真正的限制是<b>瞬时带宽</b>，不是总量。</p>
+    </div>
+    <div class="card">
+      <h3><span class="dot"></span>ECS 升带宽为什么不能选</h3>
+      <p>阿里云香港固定带宽：1–5 Mbps 为 <b>¥30/Mbps/月</b>，6 Mbps 起跳到 <b>¥100/Mbps/月</b>。</p>
+      <p>把 199 元那台升到 10M，带宽费就是 <b>¥1,000/月</b>，一年一万二——比换整台轻量贵 12 倍。所以 199 方案要么接受 5M，要么直接换轻量。</p>
+    </div>
+  </div>
+
+  <!-- 5. 隐性成本 -->
+  <h2 class="sec"><span class="num">05</span>容易被漏算的钱</h2>
+  <p class="sec-note">这些不在实例价里，但会出现在账单上。</p>
+
+  <table>
+    <thead><tr><th style="width:34%">项目</th><th style="width:33%">阿里云香港</th><th>AWS 香港</th></tr></thead>
+    <tbody>
+      <tr><td>公网 IPv4</td><td>轻量含 1 个；ECS 随带宽含</td><td>Lightsail 含；EC2 单独计 <b>$0.005/小时 ≈ $44/年</b></td></tr>
+      <tr><td>系统盘</td><td>套餐内含；ECS ESSD Entry 约 ¥0.35/GB/月</td><td>gp3 <b>$0.1056/GB/月</b>，80 GB 约 $101/年（比阿里云贵 60%）</td></tr>
+      <tr><td>快照 / 备份</td><td>按容量计，约 ¥0.12/GB/月</td><td>约 $0.05/GB/月，增量计费</td></tr>
+      <tr><td>出流量超额</td><td>轻量 <b>¥1/GB</b>（本场景用不到）</td><td>EC2 <b>$0.12/GB</b>（每月前 100 GB 免费）</td></tr>
+      <tr><td>NAT 网关</td><td>不需要（单机直接挂 EIP）</td><td><b>$0.045/小时 ≈ $33/月</b>——一旦把实例放进私有子网就会产生，是最常见的隐形账单</td></tr>
+      <tr><td>技术支持</td><td>工单免费</td><td>Developer $29/月起，Business $100/月起（非必需）</td></tr>
+      <tr><td>域名 / 证书</td><td>.com 约 ¥80/年；证书可用免费 DV</td><td>同左，Route 53 托管区 $0.5/月</td></tr>
+    </tbody>
+  </table>
+
+  <!-- 6. 非价格差异 -->
+  <h2 class="sec"><span class="num">06</span>不体现在价格表里，但会影响日常使用</h2>
+
+  <div class="grid2">
+    <div class="card">
+      <h3><span class="dot"></span>网络线路</h3>
+      <p><b>阿里云香港</b>：ECS 可选 BGP 多线精品（回国优化），香港本地与内地访问都稳；轻量国际型是 BGP 非中国优化，内地访问会绕行。</p>
+      <p><b>AWS 香港</b>：电讯、移动回程尚可，联通有绕行新加坡的情况，延迟约 100–120 ms。用户全在香港则无明显差别。</p>
+      <p class="why">判断依据：这套系统的使用者是香港的顾问团队，本地访问为主，两家都够；若以后要开给内地学员，阿里云的优势会放大。</p>
+    </div>
+    <div class="card">
+      <h3><span class="dot"></span>发票与付款</h3>
+      <p><b>阿里云中国站</b>：人民币结算，可开增值税普通发票／专用发票，对公转账，财务流程顺畅。</p>
+      <p><b>AWS 香港</b>：美元结算，需要国际信用卡或申请后付费；出具的是 overseas invoice，<b>大陆主体无法抵扣进项税</b>，通常只能做费用报销。</p>
+      <p class="why">如果这笔钱要走公司账、要抵扣，这一条比省几百块更重要。</p>
+    </div>
+    <div class="card">
+      <h3><span class="dot"></span>合规与数据位置</h3>
+      <p>两家都把数据存放在香港境内，不涉及数据出境到内地，符合「客户资料留在香港」的基本要求。</p>
+      <p>保险业监管局对客户资料的<strong>外包与访问控制</strong>有明确要求：无论选哪家，都需要在合同里保留审计权，并确保只有授权人员能访问服务器。</p>
+    </div>
+    <div class="card">
+      <h3><span class="dot"></span>运维手感</h3>
+      <p><b>阿里云</b>：中文控制台、中文工单、支付宝付款，出问题当天能找到人。</p>
+      <p><b>AWS</b>：英文控制台与文档，概念多（VPC／安全组／IAM／EIP），第一次配一台能访问的机器大约要 1 小时；好处是生态完整，日后接 S3、SES、Bedrock 都顺。</p>
+    </div>
+  </div>
+
+  <!-- 7. 建议 -->
+  <h2 class="sec"><span class="num">07</span>建议怎么买</h2>
+  <p class="sec-note">按「先能跑起来、再谈优化」的顺序排。</p>
+
+  <div class="rec">
+    <div class="rec-item best">
+      <div class="rank">1</div>
+      <div>
+        <h3>阿里云香港 · 轻量应用服务器 2 核 4G / 200M 峰值 / 不限流量 —— ¥858/年</h3>
+        <p>带宽足够 50 人早高峰，不用为流量提心吊胆，人民币开票，中文工单。一年不到一千块，相当于这套系统一个月的咖啡钱。</p>
+        <p class="why">唯一要注意：200M 是峰值带宽不是承诺带宽，业务高峰可能被限速；另外它走 BGP 非中国优化线路，内地访问体验一般。</p>
+      </div>
+    </div>
+    <div class="rec-item">
+      <div class="rank">2</div>
+      <div>
+        <h3>阿里云香港 · ECS u1 2 核 4G / 5M / 80G —— ¥199/年（企业实名，限 1 台）</h3>
+        <p>如果预算压到极限、且团队规模短期内不超过 15 人，这个价格没有对手。5M 带宽在 10 人以内完全够用。</p>
+        <p class="why">风险：升带宽极贵（6M 起 ¥100/Mbps/月），一旦人数上来只能整台换掉；活动价与续费同价窗口以购买页为准，升配即失去资格。</p>
+      </div>
+    </div>
+    <div class="rec-item">
+      <div class="rank">3</div>
+      <div>
+        <h3>AWS 香港 · Lightsail 4 GB —— $24/月（约 ¥2,386/年）</h3>
+        <p>如果团队已经在用 AWS、有国际卡、或者以后要接 S3／Bedrock，这是 AWS 侧唯一合理的选择：固定月费、含 4 TB 流量、含固定 IP，不用自己拼 EBS 和带宽。</p>
+        <p class="why">不要用 EC2 按需跑这个系统：同样的规格贵 1.8 倍，还要自己算 EBS、IPv4、快照，稍不注意多开一个 NAT 网关就是每月 33 美元。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. 一句话 -->
+  <h2 class="sec"><span class="num">08</span>如果只记一句</h2>
+  <p class="sec-note">给客户汇报时可以直接用这句。</p>
+
+  <div class="calc">
+    <div class="eq">
+      50 人以内的内部系统，两台机器一年的差价不到 <b>1,500 元</b>；<br>
+      真正该纠结的不是选哪家，而是<b>别为用不上的架构付费</b>——<br>
+      单机 + 每日快照，能覆盖 99% 的故障场景；多可用区、负载均衡、NAT 网关，这 50 个人用不上。
+    </div>
+    <div class="res">按推荐方案，首年总支出 <b>≈ ¥1,050</b>（服务器 ¥958 + 域名 ¥80 + 备份忽略不计），折合每位用户每年 <b>21 元</b>。</div>
+  </div>
+
+  <div class="foot">
+    数据来源：阿里云中国站香港地域在售套餐与带宽阶梯价（2026-12 公开页面）、AWS ap-east-1 目录价（t4g.medium $0.0464/小时、gp3 $0.1056/GB-月、IPv4 $0.005/小时）、AWS Lightsail 香港套餐页。<br>
+    汇率按 1 USD = 7.1 CNY 折算，仅用于横向比较；实际账单以付款日汇率为准。活动价具有时效性与购买资格限制，下单前请以控制台实时价格为准。<br>
+    编制：2026-12-02 · 对应系统 /Users/arthas/git/shenyan-ai（FastAPI + SQLite，50 人以内）
+  </div>
+
+</div>
+</body>
+</html>

@@ -1,5 +1,5 @@
 -- ============================================================
--- 王炎 AI 工作站 · 数据模型
+-- 云舟 AI 工作站 · 数据模型
 -- 设计取舍：
 -- 1) 不用 ORM：所有查询都要带 tenant_id / ACL 条件，显式 SQL 更易审查。
 -- 2) 素材文件与索引分离：document 记录来源与版本，chunk 承担检索。
@@ -125,6 +125,42 @@ CREATE TABLE IF NOT EXISTS intel_source (
     enabled    INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
 );
+
+-- 采集到的单条事实：简报里每一句话都要能指回这里的一条
+CREATE TABLE IF NOT EXISTS intel_item (
+    id            TEXT PRIMARY KEY,
+    tenant_id     TEXT NOT NULL,
+    channel       TEXT NOT NULL,                 -- hkma_api | fed_rss | ccpr | info_gov | ia_site
+    tier          INTEGER NOT NULL DEFAULT 1,    -- 1 官方原文 | 2 官方衍生 | 3 通讯社 | 4 媒体
+    source_name   TEXT NOT NULL,
+    title         TEXT NOT NULL,
+    url           TEXT NOT NULL,
+    published_at  TEXT DEFAULT '',               -- 公告日或数据所属日
+    fetched_at    TEXT NOT NULL,
+    summary       TEXT DEFAULT '',               -- 原文摘要或结构化数值
+    payload       TEXT DEFAULT '{}',             -- 原始字段（JSON），便于复核
+    content_hash  TEXT NOT NULL,                 -- 用于去重与「内容有无变化」
+    status        TEXT NOT NULL DEFAULT 'new'    -- new | used | ignored
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_item_url ON intel_item(tenant_id, url, content_hash);
+CREATE INDEX IF NOT EXISTS idx_item_date ON intel_item(tenant_id, published_at DESC);
+
+-- 采集通道的健康状况：抓不到也要落库，否则永远不知道缺了什么
+CREATE TABLE IF NOT EXISTS intel_channel (
+    id          TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    channel     TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    tier        INTEGER NOT NULL DEFAULT 1,
+    transport   TEXT NOT NULL DEFAULT 'api',     -- api | rss | html | email | manual
+    endpoint    TEXT DEFAULT '',
+    last_run_at TEXT DEFAULT '',
+    last_ok_at  TEXT DEFAULT '',
+    last_error  TEXT DEFAULT '',
+    item_count  INTEGER NOT NULL DEFAULT 0,
+    enabled     INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_channel ON intel_channel(tenant_id, channel);
 
 CREATE TABLE IF NOT EXISTS intel_brief (
     id          TEXT PRIMARY KEY,

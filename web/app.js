@@ -1,5 +1,5 @@
 /* ============================================================
-   王炎 AI 工作站 · 前端（原生 JS，零构建）
+   云舟 AI 工作站 · 前端（原生 JS，零构建）
    结构：状态 → 工具 → 鉴权 → 路由 → 七个页面 → 弹窗
    原则：所有服务端文本先转义再渲染 Markdown；权限由后端裁决，
         前端只负责「该不该显示入口」，不承担安全职责。
@@ -508,7 +508,7 @@ async function pageKb() {
         <div class="chat">
           <div class="chat-log" id="kbLog" style="max-height:520px">
             <div class="msg ai"><div class="who">助手</div>
-              我读过的资料包括 MDRT 冲刺营讲义、王炎培训方法与话术、团队课件。问做法、问话术、问异议处理都可以；
+              我读过的资料包括 MDRT 冲刺营讲义、团队培训方法与话术、团队课件。问做法、问话术、问异议处理都可以；
               问到资料外的内容，我会说「找不到依据」。
             </div>
           </div>
@@ -852,7 +852,7 @@ async function pageIntel(bid) {
         <div class="card-h">
           <h2>简报</h2><span class="sub">${(data.month || {}).published || 0} 篇本月已发布 · ${(data.month || {}).draft || 0} 篇草稿</span>
           <div class="spacer"></div>
-          ${can('intel.generate') ? '<button class="btn sm primary" id="genBtn">生成今日草稿</button>' : ''}
+          ${can('intel.generate') ? '<button class="btn sm ghost" id="collectBtn">采集一次</button> <button class="btn sm primary" id="genBtn">生成今日草稿</button>' : ''}
         </div>
         <div class="card-b tight" id="briefBox" style="max-height:220px;overflow:auto"></div>
         <div class="doc-body" id="briefBody"><div class="empty">选择左侧一篇简报查看</div></div>
@@ -860,8 +860,16 @@ async function pageIntel(bid) {
 
       <div class="col" style="gap:14px">
         <section class="card">
-          <div class="card-h"><h2>来源台账</h2><span class="sub">每条事实都要能落到这里</span></div>
-          <div class="card-b" id="srcBox" style="max-height:420px;overflow:auto"></div>
+          <div class="card-h"><h2>采集通道</h2><span class="sub">官方 API / RSS 优先</span></div>
+          <div class="card-b" id="chBox"></div>
+        </section>
+        <section class="card">
+          <div class="card-h"><h2>最近采集</h2><span class="sub" id="itemCount"></span></div>
+          <div class="card-b" id="itemBox" style="max-height:300px;overflow:auto"></div>
+        </section>
+        <section class="card">
+          <div class="card-h"><h2>来源台账</h2><span class="sub">人工补充的来源</span></div>
+          <div class="card-b" id="srcBox" style="max-height:220px;overflow:auto"></div>
         </section>
         ${can('intel.generate') ? `<button class="btn ghost" id="addSrc">＋ 登记来源</button>` : ''}
       </div>
@@ -871,7 +879,7 @@ async function pageIntel(bid) {
     <div class="brief-item ${b.id === current ? 'active' : ''}" data-brief="${esc(b.id)}">
       <b>${esc(b.title)}</b>
       <div class="m"><span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
-        <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))}</span></div>
+        <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))} ${esc(b.updated_at.slice(11, 16))}</span></div>
     </div>`).join('') : '<div class="empty"><b>还没有简报</b>点「生成今日草稿」开始</div>';
 
   document.querySelectorAll('[data-brief]').forEach((el) => {
@@ -882,6 +890,21 @@ async function pageIntel(bid) {
   if (gen) gen.onclick = generateBriefModal;
   const addSrc = $('#addSrc');
   if (addSrc) addSrc.onclick = addSourceModal;
+
+  const collectBtn = $('#collectBtn');
+  if (collectBtn) collectBtn.onclick = async () => {
+    collectBtn.disabled = true; collectBtn.textContent = '采集中…';
+    try {
+      const r = await api('/api/intel/collect', { method: 'POST', body: { days: 3 } });
+      const ok = r.channels.filter((c) => c.ok).length;
+      const added = r.channels.reduce((n, c) => n + (c.added || 0), 0);
+      toast(`采集完成：${ok}/${r.channels.length} 条通道可用，新增 ${added} 条`);
+      loadChannels();
+    } catch (e) { toast(e.message, true); }
+    finally { collectBtn.disabled = false; collectBtn.textContent = '采集一次'; }
+  };
+
+  loadChannels();
 
   try {
     const s = await api('/api/intel/sources');
@@ -957,7 +980,7 @@ function pageIntelRefresh(bid) {
       <div class="brief-item ${b.id === bid ? 'active' : ''}" data-brief="${esc(b.id)}">
         <b>${esc(b.title)}</b>
         <div class="m"><span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
-          <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))}</span></div>
+          <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))} ${esc(b.updated_at.slice(11, 16))}</span></div>
       </div>`).join('');
     box.querySelectorAll('[data-brief]').forEach((el) => {
       el.onclick = () => { location.hash = `#/intel/${el.dataset.brief}`; };
@@ -1449,6 +1472,46 @@ async function adminAudit(body) {
 function statusLabel(s) {
   return { draft: '草稿', review: '待复核', approved: '已通过', archived: '已归档' }[s] || s;
 }
+async function loadChannels() {
+  const chBox = $('#chBox');
+  if (!chBox) return;
+  let d;
+  try { d = await api('/api/intel/items?limit=40'); } catch (e) { chBox.innerHTML = '<p class="muted small">读取失败</p>'; return; }
+
+  const chs = d.channels || [];
+  chBox.innerHTML = chs.map((c) => {
+    const bad = !!c.last_error;
+    const transport = { api: 'API', rss: 'RSS', html: '网页', email: '邮件', manual: '人工' }[c.transport] || c.transport;
+    return `<div class="doc-item" style="padding:8px 0;align-items:flex-start">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:600">${esc(c.source_name)}
+          <span class="badge" style="margin-left:4px">T${c.tier} · ${esc(transport)}</span></div>
+        ${bad
+          ? `<div class="tiny" style="color:#8a3b2a;word-break:break-all">${esc(c.last_error)}</div>`
+          : `<div class="tiny muted">最近成功 ${esc((c.last_ok_at || '').slice(5, 16).replace('T', ' ')) || '—'} · 累计 ${c.item_count || 0} 条</div>`}
+      </div>
+      <span class="badge ${bad ? 'danger' : 'ok'}">${bad ? '缺口' : '正常'}</span>
+    </div>`;
+  }).join('') || '<p class="muted small">尚未初始化通道。</p>';
+
+  const items = d.items || [];
+  const cnt = $('#itemCount');
+  if (cnt) cnt.textContent = `${items.length} 条${d.hidden ? ` · 折叠例行公告 ${d.hidden} 条` : ''}`;
+  const itemBox = $('#itemBox');
+  if (itemBox) {
+    itemBox.innerHTML = items.map((it) => `
+      <div class="doc-item" style="padding:8px 0;align-items:flex-start">
+        <div style="flex:1;min-width:0">
+          <a href="${esc(it.url)}" target="_blank" rel="noopener"
+             style="font-size:12.5px;font-weight:600;display:block;overflow-wrap:anywhere">${esc(it.title)}</a>
+          <div class="tiny muted">${esc(it.published_at || '日期未标注')} · ${esc(it.source_name)}</div>
+          ${it.summary ? `<div class="tiny" style="margin-top:3px">${esc(it.summary).slice(0, 160)}</div>` : ''}
+        </div>
+        <span class="badge ${it.tier === 1 ? 'navy' : ''}">T${it.tier}</span>
+      </div>`).join('') || '<p class="muted small">还没有采集到条目，点「采集一次」。</p>';
+  }
+}
+
 function intelStatus(s) {
   return { draft: '草稿', approved: '已审', published: '已发布', archived: '已归档' }[s] || s;
 }

@@ -256,7 +256,7 @@ def compose_with_model(user: User, profile: dict, hits: list[dict], title: str) 
         for i, h in enumerate(hits[:4], 1)
     )
     system = (
-        "你是香港保险团队的方案顾问，替王炎团队起草内部讨论稿。要求：\n"
+        "你是香港保险团队的方案顾问，替团队起草内部讨论稿。要求：\n"
         "1. 只使用【参考方案】里的结构与口径，不编造产品名、费率、分红数字。\n"
         "2. 输出 Markdown，固定七节：客户与需求摘要 / 相似的已交付方案 / 建议方案结构 / "
         "用款时间轴 / 与参考方案的差异 / 待确认项 / 口径与限制。\n"

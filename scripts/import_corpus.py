@@ -28,7 +28,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="批量导入素材")
     ap.add_argument("--kind", required=True, choices=list(KIND_LABEL))
     ap.add_argument("--dir", required=True, help="素材目录（支持子目录）")
-    ap.add_argument("--tenant", default="uhope")
+    ap.add_argument("--tenant", default="yunzhou")
     ap.add_argument("--tag", default="", help="附加标签，多个用逗号分隔")
     args = ap.parse_args()
 

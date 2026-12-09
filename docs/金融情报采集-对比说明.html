@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>金融情报采集：他的做法与我们现在的做法</title>
+<style>
+  :root{
+    --ink:#14181F; --muted:#5F6B76; --faint:#8A8F97; --line:#E6E2DA;
+    --paper:#FBF9F5; --navy:#17273B; --copper:#B9542A; --sand:#F5F1E9;
+    --ok:#2F6B4F; --warn:#8A5A16; --bad:#8C3A2B;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:960px;margin:0 auto;padding:56px 32px 80px}
+  header{border-bottom:2px solid var(--navy);padding-bottom:24px;margin-bottom:36px}
+  .kicker{font-size:12px;letter-spacing:.18em;color:var(--copper);text-transform:uppercase;margin-bottom:14px}
+  h1{font-size:34px;line-height:1.3;margin:0 0 12px;letter-spacing:-.02em}
+  .lede{font-size:16px;color:var(--muted);margin:0;max-width:760px}
+  h2{font-size:21px;margin:48px 0 14px;padding-left:12px;border-left:3px solid var(--copper);line-height:1.4}
+  h3{font-size:16px;margin:26px 0 8px}
+  p{margin:10px 0}
+  .small{font-size:13.5px;color:var(--muted)}
+  .tiny{font-size:12.5px;color:var(--faint)}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--sand);font-weight:600;font-size:12.5px;color:#3A4653;white-space:nowrap}
+  td.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:3px;border:1px solid var(--line);
+    background:#fff;color:var(--muted);white-space:nowrap}
+  .tag.ok{color:var(--ok);border-color:#C9DCD1;background:#F2F7F4}
+  .tag.bad{color:var(--bad);border-color:#E8CFC8;background:#FBF1EE}
+  .tag.warn{color:var(--warn);border-color:#E6D6BC;background:#FBF5EA}
+  .box{background:#fff;border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin:18px 0}
+  .box.dark{background:var(--navy);color:#EAE6DE;border:0}
+  .box.dark b{color:#fff}
+  .box.warn{background:#FBF5EA;border-color:#E6D6BC}
+  ul,ol{margin:10px 0;padding-left:22px}
+  li{margin:6px 0}
+  code{font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:#F2EEE6;
+    padding:1px 5px;border-radius:3px;color:#3A2A1E}
+  .flow{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+  .step{flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:5px;padding:12px 13px}
+  .step b{display:block;font-size:13px;margin-bottom:4px}
+  .step span{font-size:12px;color:var(--muted);line-height:1.55}
+  .step.dark{background:var(--navy);border-color:var(--navy);color:#EAE6DE}
+  .step.dark span{color:#B9C3CE}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+  .card h4{margin:0 0 8px;font-size:14px}
+  .card p{margin:0;font-size:13px;color:var(--muted);line-height:1.65}
+  footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--faint)}
+  @media (max-width:720px){.grid2{grid-template-columns:1fr}.wrap{padding:32px 18px 56px}h1{font-size:26px}}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="kicker">技术对比 · 2026-12-09</div>
+  <h1>金融情报采集：他的做法，与我们现在的做法</h1>
+  <p class="lede">对象是 <code>AI_Workstation.html</code> 及其「协作设置」里的定时任务规则。结论先说：
+  它不是采集系统，而是一套「让大模型每天现搜一遍 + 写进文件夹 + 再让另一个模型核」的流程。
+  渠道选得不错，但没有任何一处是结构化、可复现、可追溯的。我们已经把它做到通道级，并且补上了它做不到的三件事。</p>
+</header>
+
+<h2>一、他的链路：四个环节，两处人工</h2>
+<div class="flow">
+  <div class="step"><b>① 17:00 定时触发</b><span>WorkBuddy 按 <code>WorkBuddy定时任务.md</code> 的指令跑一次</span></div>
+  <div class="step"><b>② 模型现搜网页</b><span>自己去 ia.org.hk、hkma.gov.hk、safe.gov.cn 等站点找当天消息</span></div>
+  <div class="step"><b>③ 写成 Markdown</b><span>落到 <code>03金融情报/待审/日期_晨报.md</code></span></div>
+  <div class="step dark"><b>④ 另一个模型复核</b><span>GPT 逐条核对链接与数字，改完写 <code>已审/</code>，并记 SHA-256</span></div>
+</div>
+<p>页面 <code>AI_Workstation.html</code> 本身没有采集能力，它只做两件事：用 Ruby 脚本扫目录生成
+<code>成果索引.js</code>，再把待审/已审的文件列表渲染出来。真正的「采集」发生在模型那一侧，
+靠的是每次临场搜索。</p>
+
+<div class="box warn">
+  <b>这套设计里最值得学的一点</b>
+  <p class="small" style="margin-bottom:0">它的草稿写得比一般的「AI 摘要」诚实：区分公告日 / 生效日 / 行情时点，
+  查不到就写「待核实」，还会记录「探测了 20261126、20261127… 全部 404」这种阴性结果。
+  也就是说，它把「我查过但没有」也当成了结论。这一点我们照搬了——现在的 <code>覆盖缺口</code> 一节就是同一种写法。</p>
+</div>
+
+<h2>二、他实际用到哪些渠道（从 5 份产物里数出来的）</h2>
+<p class="small">把他 4 份待审稿 + 1 份已审稿里出现的链接按域名统计，实际用到的来源是这些：</p>
+<table>
+  <thead><tr><th>层级</th><th>来源</th><th>出现次数</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td>监管原文</td><td>香港保监局 ia.org.hk</td><td class="num">13</td><td>征费咨询、产品指引</td></tr>
+    <tr><td>监管原文</td><td>香港金管局 hkma.gov.hk</td><td class="num">13</td><td>利率、CMU、外汇储备</td></tr>
+    <tr><td>监管原文</td><td>美联储 federalreserve.gov</td><td class="num">11</td><td>联邦基金利率、议息日历</td></tr>
+    <tr><td>监管原文</td><td>国家外汇管理局 safe.gov.cn</td><td class="num">7</td><td>跨境资金、中间价历史</td></tr>
+    <tr><td>监管原文</td><td>人民银行 pbc.gov.cn / 发改委 / 港交所</td><td class="num">11</td><td>对外投资办法、债券市场</td></tr>
+    <tr><td>官方行情</td><td>中国货币网 chinamoney.com.cn</td><td class="num">5</td><td>人民币中间价（用了它的 JSON 接口）</td></tr>
+    <tr><td>公司公告</td><td>友邦 aia.com</td><td class="num">5</td><td>新业务价值</td></tr>
+    <tr><td>通讯社</td><td>路透 reuters.com</td><td class="num">1</td><td>现货金盘中价</td></tr>
+    <tr><td>二手行情</td><td>Kitco / 中金网 / 黄金价格网</td><td class="num">5</td><td>金价读数</td></tr>
+    <tr><td>二手媒体</td><td>百度百科、百家号、中国证券网、华夏时报</td><td class="num">4</td><td>背景补充</td></tr>
+  </tbody>
+</table>
+<p class="small">判断：<b>主干渠道选得很准</b>（保监局、金管局、外汇局、美联储、货币网），
+问题在于<b>没有分层</b>——百家号、百度百科和一手的监管原文混在同一份稿子里，
+读者分不清哪句能引用、哪句只是背景。这也是它必须再上一个「GPT 复核」环节的根本原因：
+前面没有可信度约束，后面就得靠人盯着。</p>
+
+<h2>三、我们现在的做法：同样的来源，换成通道级实现</h2>
+<p>不做「让模型现搜」，而是给每条来源写死一个 adapter，只走官方接口。端点、字段、去重规则都在代码里，
+可以复核、可以回归测试。</p>
+
+<table>
+  <thead><tr><th>通道</th><th>传输</th><th>实测状态</th><th>拿到什么</th></tr></thead>
+  <tbody>
+    <tr><td>香港金管局 · 新闻稿</td><td><span class="tag">官方 API</span></td><td><span class="tag ok">正常</span></td>
+      <td>结构化 <code>title / date / link</code>，支持 <code>from</code>–<code>to</code> 区间，一次 100 条</td></tr>
+    <tr><td>美联储 · 新闻稿</td><td><span class="tag">RSS</span></td><td><span class="tag ok">正常</span></td><td>标题、发布日期、摘要</td></tr>
+    <tr><td>中国货币网 · 中间价</td><td><span class="tag">JSON</span></td><td><span class="tag ok">正常</span></td>
+      <td>USD/CNY、HKD/CNY、EUR、GBP、JPY 定盘价与基点点差</td></tr>
+    <tr><td>香港政府新闻公报</td><td><span class="tag">RSS</span></td><td><span class="tag ok">正常</span></td>
+      <td>中文稿，用于给英文原稿配「中文版」对照链接</td></tr>
+    <tr><td>香港保监局 · 新闻稿</td><td><span class="tag">网页</span></td><td><span class="tag bad">缺口</span></td>
+      <td>整站在 Cloudflare 后面，程序访问一律 403；界面显式报缺口，不假装「今天没事」</td></tr>
+  </tbody>
+</table>
+
+<div class="box dark">
+  <b>为什么要写到通道级</b>
+  <p class="small" style="margin-bottom:0">同样的问题跑两次，回来的条目必须一样。模型现搜做不到这一点：
+  今天搜「港险 监管」和明天搜同一句话，结果集不同，你就永远无法回答客户那句
+  「上周这条你确认过吗，依据在哪」。</p>
+</div>
+
+<h3>三个已经在跑的细节</h3>
+<ul>
+  <li><b>例行公告自动折叠。</b>金管局每天都有「外汇基金票据投标结果」，7 天窗口能刷出上百条。
+  库里全留（审计要用），进简报时按规则过滤：首次实测 40 条入选、66 条折叠，留下的都是有沟通价值的那几条。</li>
+  <li><b>中英同稿合并。</b>同一件事，金管局出英文稿、政府公报出中文稿，字符串比对必然失败。
+  现在按概念集合匹配（离岸 / 人民币 / 流动性 / 投标），判定同一件事后保留官方原稿，把中文稿挂成对照链接。</li>
+  <li><b>事实与解读分离。</b>标题、日期、链接直接取自采集库，一个字符都不改；模型只写「对团队的意义」。
+  没接大模型时这一栏就写「待补」，绝不生成看起来像分析的句子。</li>
+</ul>
+
+<h2>四、七个维度对比</h2>
+<table>
+  <thead><tr><th>维度</th><th>他的做法</th><th>我们的做法</th></tr></thead>
+  <tbody>
+    <tr><td>可复现</td><td>每次现搜，结果集不稳定</td><td>端点写死，重跑结果一致</td></tr>
+    <tr><td>数据结构</td><td>Markdown 文件 + Ruby 扫目录</td><td>结构化表：来源、层级、公告日、哈希</td></tr>
+    <tr><td>去重</td><td>靠人/模型读全文比对</td><td><code>(源, URL, 内容哈希)</code> 唯一索引</td></tr>
+    <tr><td>可信度分层</td><td>无，一手与自媒体混排</td><td>T1 官方原文 / T2 官方衍生，排序时 T1 优先</td></tr>
+    <tr><td>缺口记录</td><td>写在正文里（做得好）</td><td>落 <code>intel_channel.last_error</code>，界面常驻显示</td></tr>
+    <tr><td>数值</td><td>从网页读数、手抄进正文</td><td>走 JSON 接口，原样入库（含基点方向）</td></tr>
+    <tr><td>触发</td><td>17:00 定时，模型自己决定搜什么</td><td>定时只采集；生成简报由人点，因为「本期重点」得人定</td></tr>
+  </tbody>
+</table>
+
+<h2>五、还能比他更好的四件事（按性价比排序）</h2>
+<div class="grid2">
+  <div class="card">
+    <h4>① 保监局改走邮件通道</h4>
+    <p>它的官网挡程序，但监管机构普遍提供稿件邮件订阅。用邮箱接一次，收到的邮件解析成条目，绕开 WAF。
+    这是目前唯一挡住我们的一级来源，收益最大。</p>
+  </div>
+  <div class="card">
+    <h4>② 原文快照</h4>
+    <p>监管页面会改、链接会失效。抓取时存一份 HTML 快照并算哈希，发布稿里带快照编号。
+    半年后客户问「当时原文怎么写的」，能当场调出来——这一点他现在做不到。</p>
+  </div>
+  <div class="card">
+    <h4>③ 变更检测代替全量抓取</h4>
+    <p>对列表页存哈希，变了才抓详情。省流量是次要的，关键是能回答「这个页面今天改过哪一段」，
+    而不是每天重读一遍。</p>
+  </div>
+  <div class="card">
+    <h4>④ 黄金换官方基准</h4>
+    <p>他现在用 Kitco 盘中和中金网读数。LBMA 官方定价接口有反爬，退一步可用上海黄金交易所的
+    人民币基准价，口径比二手网站干净，也更容易解释给客户。</p>
+  </div>
+</div>
+
+<h2>六、一句话结论</h2>
+<div class="box">
+  <p style="margin:0"><b>渠道上我们不比他多，但每一条都变成了可验证的通道。</b>
+  他的做法本质是「一个很勤快的实习生，每天上网抄一遍，再由主管核一遍」——能用，但答不了
+  「依据在哪、漏了什么、上周那条还在不在」。
+  我们的做法是「把每条来源写成接口，抓不到就报缺口」，同样的人工复核环节保留，
+  但复核的对象从「一段不知道从哪来的文字」变成了「一条带层级、带日期、带原文链接的条目」。</p>
+</div>
+
+<footer>
+  实测时间 2026-12-09 · 通道可用性为当日真实探测结果 ·
+  代码位于 <code>app/intel/collect.py</code>（采集）、<code>app/intel/compose.py</code>（筛选与去重）、
+  <code>scripts/collect_intel.py</code>（定时入口）
+</footer>
+</div>
+</html>

@@ -52,7 +52,7 @@ def create_user(user: User, *, name: str, account: str, role_code: str, title: s
         "employee",
         {
             "id": eid, "tenant_id": user.tenant_id, "name": name.strip(), "account": account.strip(),
-            "email": f"{account.strip()}@uhope.example", "mobile": "",
+            "email": f"{account.strip()}@yunzhou.example", "mobile": "",
             "password_hash": hash_password(password), "role_code": role_code,
             "title": title, "status": "active", "created_at": now_iso(),
         },

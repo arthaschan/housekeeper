@@ -14,6 +14,11 @@ router = APIRouter(prefix="/api/intel", tags=["intel"])
 class GenerateIn(BaseModel):
     brief_date: str = ""
     focus: str = ""
+    refresh: bool = True
+
+
+class CollectIn(BaseModel):
+    days: int = 3
 
 
 class SaveIn(BaseModel):
@@ -46,7 +51,20 @@ def briefs(user: User = Depends(current_user)):
 @router.post("/briefs")
 def generate(body: GenerateIn, request: Request, user: User = Depends(current_user)):
     require(user, "intel.generate")
-    return mod.generate(user, brief_date=body.brief_date, focus=body.focus)
+    return mod.generate(user, brief_date=body.brief_date, focus=body.focus,
+                        refresh=body.refresh)
+
+
+@router.post("/collect")
+def collect(body: CollectIn, user: User = Depends(current_user)):
+    require(user, "intel.generate")
+    return mod.collect_now(user, days=body.days)
+
+
+@router.get("/items")
+def items(on_date: str = "", limit: int = 60, raw: bool = False,
+          user: User = Depends(current_user)):
+    return mod.items_for(user, on_date=on_date, limit=limit, raw=raw)
 
 
 @router.get("/briefs/{bid}")
