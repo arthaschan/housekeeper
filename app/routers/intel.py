@@ -48,6 +48,17 @@ def briefs(user: User = Depends(current_user)):
     return {"items": mod.list_briefs(user), "month": mod.month_stats(user.tenant_id)}
 
 
+@router.get("/today")
+def today_brief(user: User = Depends(current_user)):
+    """今天的简报。没有就现生成一份（定时任务没跑成时的兜底）。
+
+    读者打开页面只发这一个请求：要么拿到稿子，要么拿到 null。
+    前端不需要知道背后还有采集、模型、审核这些环节。
+    """
+    require(user, "intel.read")
+    return {"brief": mod.ensure_today(user)}
+
+
 @router.post("/briefs")
 def generate(body: GenerateIn, request: Request, user: User = Depends(current_user)):
     require(user, "intel.generate")

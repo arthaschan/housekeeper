@@ -47,6 +47,9 @@ CORPUS_DIR.mkdir(parents=True, exist_ok=True)
 #: 强制本地引擎（不产生任何外部调用与费用），用于演示与测试
 LOCAL_ONLY = _flag("LOCAL_ONLY", False)
 
+#: 关掉每日定时出稿。测试里必须关：后台线程会往测试库写数据，污染断言。
+NO_SCHEDULER = _flag("NO_SCHEDULER", False)
+
 EMBEDDING_DIM = int(_env("EMBEDDING_DIM", "512"))
 
 

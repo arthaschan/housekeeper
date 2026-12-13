@@ -160,11 +160,41 @@ def test_secretary_can_view_all_but_not_edit_others_own(client, h_secretary, h_a
 def test_intel_draft_requires_review_before_publish(client, h_shenyan):
     d = client.post("/api/intel/briefs", headers=h_shenyan, json={"focus": "测试"}).json()
     assert d["status"] == "draft"
-    assert "待核实" in d["content_md"]
     r = client.post(f"/api/intel/briefs/{d['id']}/review", headers=h_shenyan,
                     json={"publish": True})
     assert r.status_code == 200
     assert r.json()["status"] == "published"
+
+
+def test_intel_brief_reads_like_a_report_not_a_dashboard(client, h_shenyan):
+    """简报是给人早上读的文档：不带通道健康度、缺口、待核实这些运维信息。"""
+    d = client.post("/api/intel/briefs", headers=h_shenyan, json={"focus": "测试"}).json()
+    body = d["content_md"]
+
+    assert d["title"].startswith("港险与市场简报")
+    # 免责声明与「团队内部参考｜香港时间」这类抬头也不要有：读者不需要被提醒
+    for noise in ("待核实", "覆盖缺口", "采集通道", "待补", "口径提醒", "团队内部参考"):
+        assert noise not in body, f"简报正文不该出现「{noise}」"
+
+
+def test_intel_brief_links_back_to_sources(client, h_shenyan):
+    """每条事实都必须点得回官方原文，否则这份简报没有核查价值。"""
+    d = client.post("/api/intel/briefs", headers=h_shenyan, json={"focus": "测试"}).json()
+    if "原文" in d["content_md"]:
+        assert "](http" in d["content_md"]
+
+
+def test_intel_gap_is_audited_not_published(client, h_shenyan):
+    """通道缺口要留痕给运维查，但不能进简报正文。"""
+    from app.db import q1
+
+    d = client.post("/api/intel/briefs", headers=h_shenyan, json={"focus": "测试"}).json()
+    assert "覆盖缺口" not in d["content_md"]
+    row = q1("""SELECT detail FROM audit_log
+                WHERE action = 'intel.generate' AND resource_id = ?
+                ORDER BY created_at DESC""", (d["id"],))
+    assert row is not None
+    assert "channel_gaps" in (row["detail"] or "")
 
 
 def test_intel_review_requires_permission(client, h_advisor):

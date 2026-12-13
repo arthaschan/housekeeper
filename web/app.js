@@ -255,7 +255,7 @@ const TITLES = {
   schedule: ['日程任务', '自己的时间自己管，全员日程由秘书与领导发布'],
   proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
   kb: ['培训知识库', '问讲义里的事，答案带出处；查不到就直说'],
-  intel: ['金融情报', '来源可点开，口径要写清，审核后才发布'],
+  intel: ['金融情报', '今日简报，直接读'],
   admin: ['管理后台', '账号、角色、模型密钥与审计'],
 };
 
@@ -840,87 +840,78 @@ function downloadMd(name, text) {
 
 /* ---------------- 金融情报 ---------------- */
 async function pageIntel(bid) {
-  loading('读取情报…');
-  let data;
-  try { data = await api('/api/intel/briefs'); } catch (e) { return errorPage(e); }
-  const items = data.items || [];
-  const current = bid || (items[0] && items[0].id);
+  loading('读取今日简报…');
+  let items = [];
+  try { items = ((await api('/api/intel/briefs')).items) || []; }
+  catch (e) { return errorPage(e); }
+
+  const todayStr = fmtDay(new Date());
+  let todayBrief = items.find((b) => b.brief_date === todayStr);
+
+  // 今天还没有稿件：这不是「操作失败」，而是「还没到点」。说明白在等什么，然后现出一份。
+  if (!bid && !todayBrief) {
+    $('#page').innerHTML = `
+      <section class="card">
+        <div class="card-h"><h2>金融情报</h2><span class="sub">今日简报</span></div>
+        <div class="doc-body"><div class="empty">
+          <b>正在准备今日简报…</b>
+          系统正在读取官方公告与市场数据，通常需要半分钟。<br>
+          每天八点半会自动准备好，之后打开就是现成的。
+        </div></div>
+      </section>`;
+    try {
+      const r = await api('/api/intel/today');
+      if (r.brief) {
+        items = ((await api('/api/intel/briefs')).items) || [];
+        todayBrief = items.find((b) => b.brief_date === todayStr) || r.brief;
+      }
+    } catch (e) { toast('今日简报生成失败：' + e.message, true); }
+  }
+
+  const current = bid || (todayBrief && todayBrief.id) || null;
 
   $('#page').innerHTML = `
-    <div class="split">
-      <section class="card">
-        <div class="card-h">
-          <h2>简报</h2><span class="sub">${(data.month || {}).published || 0} 篇本月已发布 · ${(data.month || {}).draft || 0} 篇草稿</span>
-          <div class="spacer"></div>
-          ${can('intel.generate') ? '<button class="btn sm ghost" id="collectBtn">采集一次</button> <button class="btn sm primary" id="genBtn">生成今日草稿</button>' : ''}
-        </div>
-        <div class="card-b tight" id="briefBox" style="max-height:220px;overflow:auto"></div>
-        <div class="doc-body" id="briefBody"><div class="empty">选择左侧一篇简报查看</div></div>
-      </section>
-
-      <div class="col" style="gap:14px">
-        <section class="card">
-          <div class="card-h"><h2>采集通道</h2><span class="sub">官方 API / RSS 优先</span></div>
-          <div class="card-b" id="chBox"></div>
-        </section>
-        <section class="card">
-          <div class="card-h"><h2>最近采集</h2><span class="sub" id="itemCount"></span></div>
-          <div class="card-b" id="itemBox" style="max-height:300px;overflow:auto"></div>
-        </section>
-        <section class="card">
-          <div class="card-h"><h2>来源台账</h2><span class="sub">人工补充的来源</span></div>
-          <div class="card-b" id="srcBox" style="max-height:220px;overflow:auto"></div>
-        </section>
-        ${can('intel.generate') ? `<button class="btn ghost" id="addSrc">＋ 登记来源</button>` : ''}
+    <section class="card">
+      <div class="card-h">
+        <h2>金融情报</h2><span class="sub">今日简报</span>
+        <div class="spacer"></div>
+        ${items.length > 1 ? '<button class="btn sm ghost" id="histBtn">往期</button>' : ''}
       </div>
-    </div>`;
+      <div class="card-b tight" id="histBox" hidden></div>
+      <div class="doc-body" id="briefBody"><div class="empty">加载中…</div></div>
+    </section>`;
 
-  $('#briefBox').innerHTML = items.length ? items.map((b) => `
-    <div class="brief-item ${b.id === current ? 'active' : ''}" data-brief="${esc(b.id)}">
-      <b>${esc(b.title)}</b>
-      <div class="m"><span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
-        <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))} ${esc(b.updated_at.slice(11, 16))}</span></div>
-    </div>`).join('') : '<div class="empty"><b>还没有简报</b>点「生成今日草稿」开始</div>';
+  if (items.length > 1) {
+    $('#histBox').innerHTML = items.map((b) => `
+      <div class="brief-item ${b.id === current ? 'active' : ''}" data-brief="${esc(b.id)}">
+        <b>${esc(b.brief_date)}${b.brief_date === todayStr ? ' · 今天' : ''}</b>
+        <div class="m"><span>${esc(b.title)}</span></div>
+      </div>`).join('');
+    $('#histBox').querySelectorAll('[data-brief]').forEach((el) => {
+      el.onclick = () => { location.hash = `#/intel/${el.dataset.brief}`; pageIntel(el.dataset.brief); };
+    });
+  }
 
-  document.querySelectorAll('[data-brief]').forEach((el) => {
-    el.onclick = () => { location.hash = `#/intel/${el.dataset.brief}`; };
-  });
-
-  const gen = $('#genBtn');
-  if (gen) gen.onclick = generateBriefModal;
-  const addSrc = $('#addSrc');
-  if (addSrc) addSrc.onclick = addSourceModal;
-
-  const collectBtn = $('#collectBtn');
-  if (collectBtn) collectBtn.onclick = async () => {
-    collectBtn.disabled = true; collectBtn.textContent = '采集中…';
-    try {
-      const r = await api('/api/intel/collect', { method: 'POST', body: { days: 3 } });
-      const ok = r.channels.filter((c) => c.ok).length;
-      const added = r.channels.reduce((n, c) => n + (c.added || 0), 0);
-      toast(`采集完成：${ok}/${r.channels.length} 条通道可用，新增 ${added} 条`);
-      loadChannels();
-    } catch (e) { toast(e.message, true); }
-    finally { collectBtn.disabled = false; collectBtn.textContent = '采集一次'; }
+  const histBtn = $('#histBtn');
+  if (histBtn) histBtn.onclick = () => {
+    const box = $('#histBox');
+    box.hidden = !box.hidden;
+    histBtn.textContent = box.hidden ? '往期' : '收起';
   };
 
-  loadChannels();
-
-  try {
-    const s = await api('/api/intel/sources');
-    $('#srcBox').innerHTML = (s.items || []).map((src) => `
-      <div class="doc-item" style="padding:9px 0">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:12.5px;font-weight:600">${esc(src.name)}</div>
-          <div class="tiny muted" style="word-break:break-all">${esc(src.note || '')}</div>
-          <a class="tiny" href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.url)}</a>
-        </div>
-        <span class="badge ${src.enabled ? 'ok' : ''}">${src.enabled ? '启用' : '停用'}</span>
-      </div>`).join('') || '<p class="muted small">还没有登记来源。</p>';
-  } catch (e) { $('#srcBox').innerHTML = '<p class="muted small">来源读取失败</p>'; }
-
-  if (current) loadBrief(current);
-  else $('#briefBody').innerHTML = '<div class="empty"><b>还没有简报</b>先登记来源，再生成草稿</div>';
+  if (current) {
+    loadBrief(current);
+  } else {
+    $('#briefBody').innerHTML = `
+      <div class="empty"><b>今天的简报还没准备好</b>
+        系统每天八点半出稿。<button class="btn sm" id="retryBtn" style="margin-left:8px">立即准备</button>
+      </div>`;
+    $('#retryBtn').onclick = async (ev) => {
+      ev.target.disabled = true; ev.target.textContent = '准备中…';
+      try { await api('/api/intel/today'); pageIntel(); }
+      catch (e) { toast(e.message, true); ev.target.disabled = false; ev.target.textContent = '立即准备'; }
+    };
+  }
 }
 
 async function loadBrief(bid) {
@@ -929,21 +920,20 @@ async function loadBrief(bid) {
   let b;
   try { b = await api(`/api/intel/briefs/${bid}`); } catch (e) { return errorPage(e); }
   const canReview = can('intel.review');
-  const canEdit = can('intel.generate') && b.status !== 'published';
+  const canEdit = can('intel.generate');
+
+  // 正文就是正文：状态、生成方式、更新时间这些都不放在读者眼前。
+  // 「导出」常驻，其余按钮只在真的能操作时出现。
+  const actionBtns = [
+    canEdit ? '<button class="btn sm ghost" id="iEdit">编辑</button>' : '',
+    canReview && b.status === 'draft' ? '<button class="btn sm" id="iApprove">审核通过</button>' : '',
+    canReview && b.status === 'approved' ? '<button class="btn sm primary" id="iPublish">发布给团队</button>' : '',
+    '<button class="btn sm ghost" id="iExport">导出</button>',
+  ].filter(Boolean);
 
   box.innerHTML = `
-    <div class="row wrap" style="margin-bottom:12px">
-      <h2 style="font-family:var(--serif);font-size:19px;flex:1;min-width:220px">${esc(b.title)}</h2>
-      <span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
-    </div>
-    <div class="doc-actions" style="margin:0 0 14px">
-      ${canEdit ? '<button class="btn sm" id="iEdit">编辑</button>' : ''}
-      ${canReview && b.status === 'draft' ? '<button class="btn sm" id="iApprove">审核通过</button>' : ''}
-      ${canReview && b.status === 'approved' ? '<button class="btn sm primary" id="iPublish">发布给团队</button>' : ''}
-      <button class="btn sm ghost" id="iExport">导出 Markdown</button>
-      <span class="tiny muted">${esc(b.model || '')} · 更新 ${esc(fmtDateTime(b.updated_at))}</span>
-    </div>
-    <div id="iBody"><div class="md">${mdNoTitle(b.content_md)}</div></div>`;
+    <div class="doc-actions" style="margin:0 0 4px"><div class="spacer"></div>${actionBtns.join('')}</div>
+    <div id="iBody"><div class="md">${md(b.content_md)}</div></div>`;
 
   const ed = $('#iEdit');
   if (ed) ed.onclick = () => {
@@ -972,47 +962,8 @@ async function loadBrief(bid) {
 }
 
 function pageIntelRefresh(bid) {
-  // 只刷新左侧状态，避免整页重绘打断阅读
-  api('/api/intel/briefs').then((d) => {
-    const box = $('#briefBox');
-    if (!box) return;
-    box.innerHTML = (d.items || []).map((b) => `
-      <div class="brief-item ${b.id === bid ? 'active' : ''}" data-brief="${esc(b.id)}">
-        <b>${esc(b.title)}</b>
-        <div class="m"><span class="badge ${b.status === 'published' ? 'ok' : (b.status === 'approved' ? 'navy' : 'warn')}">${intelStatus(b.status)}</span>
-          <span>${esc(b.creator_name || '')}</span><span>${esc(b.updated_at.slice(0, 10))} ${esc(b.updated_at.slice(11, 16))}</span></div>
-      </div>`).join('');
-    box.querySelectorAll('[data-brief]').forEach((el) => {
-      el.onclick = () => { location.hash = `#/intel/${el.dataset.brief}`; };
-    });
-  }).catch(() => {});
-}
-
-function generateBriefModal() {
-  const today = fmtDay(new Date());
-  openModal(`
-    <div class="modal-h"><h3>生成简报草稿</h3><button class="x" data-close>×</button></div>
-    <div class="modal-b">
-      <div class="hint" style="margin-bottom:14px">
-        <b>没有实时抓取：</b>生成的是一份「采集骨架」——按已登记来源分节，
-        每条留出事实、链接、时点三个位置。补齐并核对后才能发布。
-      </div>
-      <div class="form-grid">
-        <label class="field"><span>日期</span><input id="gDate" type="date" value="${today}"></label>
-        <label class="field"><span>本期重点（可选）</span><input id="gFocus" placeholder="如：保监局征费咨询、美元利率"></label>
-      </div>
-    </div>
-    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
-      <button class="btn primary" id="gOk">生成草稿</button></div>`);
-  $('#gOk').onclick = async (ev) => {
-    ev.target.disabled = true; ev.target.textContent = '生成中…';
-    try {
-      const r = await api('/api/intel/briefs', {
-        method: 'POST', body: { brief_date: $('#gDate').value, focus: $('#gFocus').value.trim() },
-      });
-      closeModal(); toast('草稿已生成'); location.hash = `#/intel/${r.id}`; pageIntel(r.id);
-    } catch (e) { toast(e.message, true); ev.target.disabled = false; ev.target.textContent = '生成草稿'; }
-  };
+  // 审核/发布之后状态徽章要跟着变，重绘一次即可（正文内容本身不动）
+  pageIntel(bid);
 }
 
 function addSourceModal() {
@@ -1396,50 +1347,83 @@ async function adminRoles(body) {
 
 async function adminModels(body) {
   const d = await api('/api/models');
+  const byProvider = {};
+  (d.models || []).forEach((m) => { (byProvider[m.provider] = byProvider[m.provider] || []).push(m); });
+  const order = ['deepseek', 'gemini', 'openai'].filter((p) => byProvider[p]);
+  const label = (p) => d.provider_labels[p] || p;
+  const def = (d.models || []).find((m) => m.is_default);
+
   body.innerHTML = `
     <div class="hint" style="margin-bottom:14px">
-      <b>密钥只写不读。</b>填好后点「设为默认」，所有模块（问答、方案、情报）都会用它；
-      不填则走本地引擎，功能可用但不会生成新句子。当前状态：
-      <b>${d.local_only ? '强制本地' : (S.runtime.llm === 'real' ? '已接入' : '未接入')}</b>。
+      <b>密钥只写不读。</b>每个供应商填一次，它名下所有型号共用这把密钥。
+      点型号左边的圆点切换默认模型，立刻生效——问答、方案、简报都由它出稿。
+      不配密钥也能用，只是所有生成都走本地规则引擎。当前默认：
+      <b>${esc(def ? def.name : '未指定')}</b>${d.local_only ? '（服务端强制本地模式）' : ''}。
     </div>
-    <div class="admin-grid">${d.models.map((m) => `
-      <section class="card model-card">
-        <div class="top">
-          <div><h3>${esc(m.name)}</h3>
-            <div class="prov">${esc(d.provider_labels[m.provider] || m.provider)} · ${esc(m.model_id)}
-              · ¥${m.price_in}/¥${m.price_out} 每百万 token</div></div>
-          <div class="col" style="gap:4px;align-items:flex-end">
-            ${m.is_default ? '<span class="badge gold">默认</span>' : ''}
-            <span class="badge ${m.has_key ? 'ok' : 'warn'}">${m.has_key ? '已配密钥' : '未配密钥'}</span>
+    <div class="admin-grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
+      ${order.map((p) => {
+        const st = (d.providers || {})[p] || {};
+        const list = byProvider[p];
+        const cur = list.find((m) => m.is_default);
+        return `
+        <section class="card model-card">
+          <div class="top">
+            <div>
+              <h3>${esc(label(p))}</h3>
+              <div class="prov">${list.length} 个型号${cur ? ' · 当前默认 ' + esc(cur.model_id) : ''}</div>
+            </div>
+            <span class="badge ${st.has_key ? 'ok' : 'warn'}">${st.has_key ? '已配密钥' : '未配密钥'}</span>
           </div>
-        </div>
-        <p class="tiny muted" style="margin-top:8px">${esc(m.note || '')}</p>
-        <div class="key-row">
-          <input class="input" id="key_${esc(m.id)}" placeholder="${m.has_key ? '已保存 ' + esc(m.key_masked) + '（重新填写可覆盖）' : '填写 API Key'}">
-        </div>
-        <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
-          <button class="btn sm" data-save="${esc(m.id)}">保存密钥</button>
-          <button class="btn sm ghost" data-default="${esc(m.id)}">设为默认</button>
-          <button class="btn sm ghost" data-test="${esc(m.id)}">连通性测试</button>
-        </div>
-      </section>`).join('')}</div>`;
+          <div class="key-row">
+            <input class="input" id="pk_${esc(p)}" type="password" autocomplete="off"
+              placeholder="${st.has_key ? '已保存 ' + esc(st.key_masked) + '（重新填写可覆盖）' : '填写 ' + esc(label(p)) + ' 的 API Key'}">
+            <button class="btn sm primary" data-keysave="${esc(p)}">保存</button>
+          </div>
+          <div style="margin-top:14px">
+            ${list.map((m) => `
+              <div class="row" style="align-items:flex-start;gap:9px;padding:10px 0;border-top:1px solid var(--line-2)">
+                <input type="radio" name="def_${esc(p)}" value="${esc(m.id)}" ${m.is_default ? 'checked' : ''}
+                  ${st.has_key ? '' : 'disabled'}
+                  style="margin-top:3px" title="${st.has_key ? '设为默认模型' : '先填该供应商的密钥，否则选了也不会生效'}">
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:12.5px;font-weight:600">${esc(m.model_id)}</div>
+                  <div class="tiny muted">¥${m.price_in} / ¥${m.price_out} 每百万 token · ${esc(m.note || '')}</div>
+                </div>
+                <button class="btn sm ghost" data-test="${esc(m.id)}">测试</button>
+              </div>`).join('')}
+            ${st.has_key ? '' : '<div class="tiny muted" style="padding-top:8px">填好密钥后才能设为默认——没有密钥的型号选了也只会走本地引擎。</div>'}
+          </div>
+        </section>`;
+      }).join('')}
+    </div>`;
 
-  document.querySelectorAll('[data-save]').forEach((b) => {
+  // 保存密钥：一个供应商一次，写到它名下所有型号
+  document.querySelectorAll('[data-keysave]').forEach((b) => {
     b.onclick = async () => {
-      const id = b.dataset.save;
-      const key = $('#key_' + id).value.trim();
+      const p = b.dataset.keysave;
+      const input = $('#pk_' + p);
+      const key = input.value.trim();
+      if (!key) { toast('请先填写密钥', true); return; }
+      b.disabled = true; b.textContent = '保存中…';
       try {
-        await api(`/api/models/${id}`, { method: 'PUT', body: { api_key: key || null, enabled: true } });
-        toast('已保存'); adminModels(body);
+        const r = await api(`/api/models/providers/${p}/key`, { method: 'PUT', body: { api_key: key } });
+        toast(`${label(p)} 密钥已保存（覆盖 ${r.models} 个型号）`);
+        adminModels(body);
+      } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = '保存'; }
+    };
+  });
+
+  // 单选即设默认：勾上就立刻生效，不需要再点一次「保存」
+  document.querySelectorAll('input[name^="def_"]').forEach((r) => {
+    r.onchange = async () => {
+      try {
+        await api(`/api/models/${r.value}/default`, { method: 'POST' });
+        toast('默认模型已切换');
+        adminModels(body);
       } catch (e) { toast(e.message, true); }
     };
   });
-  document.querySelectorAll('[data-default]').forEach((b) => {
-    b.onclick = async () => {
-      try { await api(`/api/models/${b.dataset.default}/default`, { method: 'POST' }); toast('已设为默认'); adminModels(body); }
-      catch (e) { toast(e.message, true); }
-    };
-  });
+
   document.querySelectorAll('[data-test]').forEach((b) => {
     b.onclick = async () => {
       b.disabled = true; b.textContent = '测试中…';
@@ -1447,7 +1431,7 @@ async function adminModels(body) {
         const r = await api(`/api/models/${b.dataset.test}/test`, { method: 'POST' });
         toast(r.ok ? `连通正常（${r.latency_ms} ms）` : `失败：${r.error || r.status}`, !r.ok);
       } catch (e) { toast(e.message, true); }
-      b.disabled = false; b.textContent = '连通性测试';
+      b.disabled = false; b.textContent = '测试';
     };
   });
 }

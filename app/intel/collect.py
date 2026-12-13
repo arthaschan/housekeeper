@@ -42,6 +42,8 @@ CHANNELS = [
      "https://www.info.gov.hk/gia/rss/general_zh.xml"),
     ("ia_site", "香港保监局 · 新闻稿（官网）", 1, "html",
      "https://www.ia.org.hk/en/infocenter/press_releases.html"),
+    ("ia_mail", "香港保监局 · 新闻稿（官方邮件订阅）", 1, "email",
+     "imap.gmail.com / INBOX / FROM ia.org.hk"),
 ]
 
 INFO_GOV_KEYWORDS = ("保險", "保险", "金管局", "金融管理局", "外匯", "外汇",
@@ -187,12 +189,28 @@ def _ia_site(day_from: str, day_to: str) -> list[dict]:
     raise ChannelBlocked("可达但未解析（保监局页面结构变更，需补解析规则）")
 
 
+def _ia_mail(day_from: str, day_to: str) -> list[dict]:
+    """保监局邮件订阅：官网过不去，走官方主动推送的邮件。
+
+    `day_from` 故意不用——邮件是低频通道，1 天窗口会漏掉整周，
+    回补窗口由 `mailbox.BACKFILL_DAYS` 自己掌握。
+    """
+    from app.intel.mailbox import MailUnavailable, fetch_ia_mail
+
+    try:
+        return fetch_ia_mail(day_to)
+    except MailUnavailable as e:
+        # 统一成 ChannelBlocked，让台账把「缺凭证 / 没订阅」当成缺口记录下来
+        raise ChannelBlocked(str(e)) from e
+
+
 ADAPTERS = {
     "hkma_api": _hkma_api,
     "fed_rss": _fed_rss,
     "ccpr": _ccpr,
     "info_gov": _info_gov_rss,
     "ia_site": _ia_site,
+    "ia_mail": _ia_mail,
 }
 
 
@@ -215,13 +233,24 @@ def list_channels(tenant_id: str) -> list[dict]:
              (tenant_id,))
 
 
-def save_items(tenant_id: str, channel: str, items: list[dict]) -> int:
-    """按 (url, 内容哈希) 去重写入；返回真正新增的条数。"""
+def save_items(tenant_id: str, channel: str, items: list[dict], *,
+               dedupe_any_channel: bool = False) -> int:
+    """按 (url, 内容哈希) 去重写入；返回真正新增的条数。
+
+    `dedupe_any_channel`：只要库里有同 URL 的条目就跳过，不分通道。
+    给邮件通道用——同一篇新闻稿网页通道和邮件通道都会抓到，
+    URL 相同但摘要文字不同（邮件含页眉页脚），只按哈希去重会重复入库。
+    其余通道不能开：中间价那条 URL 是固定页面、靠标题日期区分，开了会天天丢数据。
+    """
     src = q1("SELECT source_name, tier FROM intel_channel WHERE tenant_id = ? AND channel = ?",
              (tenant_id, channel)) or {}
     added = 0
     for it in items:
         h = _hash(it["title"], it.get("summary") or "")
+        if dedupe_any_channel and q1(
+                "SELECT id FROM intel_item WHERE tenant_id = ? AND url = ?",
+                (tenant_id, it["url"])):
+            continue
         if q1("""SELECT id FROM intel_item WHERE tenant_id = ? AND url = ? AND content_hash = ?""",
               (tenant_id, it["url"], h)):
             continue
@@ -254,7 +283,8 @@ def collect(tenant_id: str, *, days: int = 1) -> dict:
                "tier": ch["tier"], "transport": ch["transport"]}
         try:
             items = fn(day_from, day_to)
-            added = save_items(tenant_id, ch["channel"], items)
+            added = save_items(tenant_id, ch["channel"], items,
+                               dedupe_any_channel=(ch["channel"] == "ia_mail"))
             update("intel_channel", {"id": ch["id"]}, {
                 "last_run_at": now_iso(), "last_ok_at": now_iso(),
                 "last_error": "", "item_count": int(ch["item_count"] or 0) + added,

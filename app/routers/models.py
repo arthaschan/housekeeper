@@ -19,6 +19,10 @@ class ModelPatch(BaseModel):
     base_url: str | None = None
 
 
+class ProviderKey(BaseModel):
+    api_key: str
+
+
 @router.get("")
 def list_models(user=Depends(current_user)):
     require(user, "admin.all")
@@ -26,9 +30,34 @@ def list_models(user=Depends(current_user)):
     return {
         "models": registry.list_models(),
         "default_id": default["id"] if default else "",
+        "providers": registry.provider_key_state(),
         "local_only": config.LOCAL_ONLY,
-        "provider_labels": {"deepseek": "DeepSeek", "openai": "ChatGPT"},
+        "provider_labels": {
+            "deepseek": "DeepSeek", "gemini": "Gemini", "openai": "ChatGPT",
+        },
     }
+
+
+@router.put("/providers/{provider}/key")
+def set_provider_key(provider: str, body: ProviderKey, request: Request,
+                     user=Depends(current_user)):
+    """一个供应商填一次密钥，写到它名下所有型号上。
+
+    界面按供应商组织，管理员不该为了同一把密钥在两个型号输入框里各粘一遍。
+    """
+    require(user, "admin.all")
+    if provider not in {"deepseek", "gemini", "openai"}:
+        raise HTTPException(status_code=400, detail="不认识的供应商")
+    key = (body.api_key or "").strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="密钥不能为空")
+    n = registry.set_provider_key(provider, key)
+    if not n:
+        raise HTTPException(status_code=404, detail="这个供应商下还没有型号")
+    audit(user, "admin.model.key", resource_type="model_provider", resource_id=provider,
+          detail={"rows": n, "key_set": True, "key_tail": key[-4:]},
+          risk="high", ip=client_ip(request))
+    return {"ok": True, "provider": provider, "models": n}
 
 
 @router.put("/{model_id}")
@@ -57,8 +86,13 @@ def patch_model(model_id: str, body: ModelPatch, request: Request, user=Depends(
 @router.post("/{model_id}/default")
 def make_default(model_id: str, request: Request, user=Depends(current_user)):
     require(user, "admin.all")
-    if not registry.get_model(model_id):
+    row = registry.get_model(model_id)
+    if not row:
         raise HTTPException(status_code=404, detail="模型不存在")
+    if not row.get("api_key"):
+        # 允许设为默认会让界面显示「默认是它」而实际静默走本地引擎
+        raise HTTPException(status_code=400,
+                            detail="这个型号还没有密钥：先填该供应商的密钥，再设为默认")
     registry.set_default(model_id)
     audit(user, "admin.model.default", resource_type="model", resource_id=model_id,
           risk="high", ip=client_ip(request))

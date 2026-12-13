@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import asdict, dataclass
 from typing import Callable
@@ -16,6 +17,24 @@ from typing import Callable
 from app import config
 from app.db import insert, new_id, now_iso
 from app.llm import registry
+
+#: 在模块导入时就把 SDK 读进来，而不是等到第一次调用模型。
+#: 延迟导入意味着「调用模型」这个动作还要去磁盘读 openai 包的 .py 文件；
+#: 在文件访问被托管/受限的托管环境里，运行久了的进程可能读不了，
+#: 报出来的却是一个和模型毫无关系的错误。启动时读一次，之后不再碰磁盘。
+try:
+    from openai import OpenAI
+except Exception as _e:  # noqa: BLE001  —— 没装 SDK 也应能启动，走本地引擎
+    OpenAI = None  # type: ignore[assignment]
+    _IMPORT_ERROR = f"{type(_e).__name__}: {_e}"
+else:
+    _IMPORT_ERROR = ""
+
+#: 客户端按「地址 + 密钥」复用。建客户端本身要加载 CA 证书，
+#: 每次调用都新建等于每次都要读一次文件。
+_CLIENTS: dict[tuple[str, str], object] = {}
+_CLIENTS_LOCK = threading.Lock()
+
 
 
 @dataclass
@@ -66,16 +85,39 @@ def _record(res: LLMResult, *, provider: str, tenant_id: str, employee_id: str, 
         print(f"[gateway] 记账失败: {type(e).__name__}: {e}")
 
 
-def _call_api(row: dict, messages: list[dict], temperature: float, max_tokens: int,
-              json_mode: bool) -> tuple[str, int, int]:
-    from openai import OpenAI
+def _client(base_url: str, api_key: str):
+    """按地址与密钥复用客户端。密钥本身不落到日志或异常信息里。"""
+    if OpenAI is None:
+        raise RuntimeError(f"openai SDK 不可用（{_IMPORT_ERROR}）")
+    key = (base_url, api_key)
+    with _CLIENTS_LOCK:
+        cli = _CLIENTS.get(key)
+        if cli is None:
+            cli = OpenAI(api_key=api_key, base_url=base_url, timeout=90.0, max_retries=0)
+            _CLIENTS[key] = cli
+        return cli
 
-    client = OpenAI(
-        api_key=row["api_key"],
-        base_url=row["base_url"],
-        timeout=90.0,
-        max_retries=0,
-    )
+
+def warmup() -> str:
+    """启动时预热：把 SDK 与证书读进内存，返回一句可打印的状态。
+
+    预热失败不影响启动——业务调用会照常降级到本地引擎。
+    """
+    if OpenAI is None:
+        return f"模型 SDK 不可用（{_IMPORT_ERROR}），全部走本地引擎"
+    try:
+        _client("https://api.deepseek.com", "warmup-placeholder")
+        _client("https://generativelanguage.googleapis.com/v1beta/openai/", "warmup-placeholder")
+    except Exception as e:  # noqa: BLE001
+        return f"预热未完成（{type(e).__name__}），首次调用时再试"
+    _CLIENTS.clear()      # 丢掉占位客户端，别让它被误用
+    return f"已预热 {len(_CLIENTS) + 2} 个供应商客户端"
+
+
+def _call_api(row: dict, messages: list[dict], temperature: float, max_tokens: int,
+              json_mode: bool, thinking: bool) -> tuple[str, int, int]:
+    client = _client(row["base_url"], row["api_key"])
+
     kwargs: dict = {
         "model": row["model_id"],
         "messages": messages,
@@ -84,7 +126,31 @@ def _call_api(row: dict, messages: list[dict], temperature: float, max_tokens: i
     }
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
-    resp = client.chat.completions.create(**kwargs)
+
+    # DeepSeek 的 V4 系列默认开思考模式，思考 token 会吃掉 max_tokens 的额度，
+    # 写简报、写方案这类「只要成稿」的任务反而容易被截断成半句话。
+    # 显式关掉；若供应商不认这个字段，下面的重试会退回不带它的调用。
+    optional_params: list[str] = []
+    if row.get("provider") == "deepseek" and not thinking:
+        kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+        optional_params.append("extra_body")
+    elif row.get("provider") == "gemini":
+        # Gemini 3/4 关不掉思考，只能把档位压到最低（low 已是它允许的最小档）
+        kwargs["reasoning_effort"] = "medium" if thinking else "low"
+        optional_params.append("reasoning_effort")
+
+    try:
+        resp = client.chat.completions.create(**kwargs)
+    except Exception as e:  # noqa: BLE001
+        msg = str(e).lower()
+        reject_hint = any(k in msg for k in ("thinking", "reasoning_effort", "extra_body"))
+        if optional_params and reject_hint:
+            for k in optional_params:
+                kwargs.pop(k, None)
+            resp = client.chat.completions.create(**kwargs)
+        else:
+            raise
+
     text = (resp.choices[0].message.content or "").strip()
     usage = getattr(resp, "usage", None)
     pt = int(getattr(usage, "prompt_tokens", 0) or 0)
@@ -103,6 +169,7 @@ def chat(
     temperature: float = 0.3,
     max_tokens: int = 1600,
     json_mode: bool = False,
+    thinking: bool = False,
     mock: Callable[[], str] | None = None,
     tenant_id: str = "",
     employee_id: str = "",
@@ -113,7 +180,11 @@ def chat(
 
     if row:
         try:
-            text, pt, ct = _call_api(row, messages, temperature, max_tokens, json_mode)
+            text, pt, ct = _call_api(row, messages, temperature, max_tokens, json_mode, thinking)
+            if not text.strip():
+                # 接口会以「成功」返回空正文（思考占满额度时常见）。
+                # 这种稿子一旦入库就是一份空白简报，比降级糟得多。
+                raise RuntimeError("模型返回空正文（思考可能占满了 max_tokens）")
             cost = (pt / 1_000_000) * float(row.get("price_in") or 0) + (
                 ct / 1_000_000
             ) * float(row.get("price_out") or 0)

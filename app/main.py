@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import config, webstatic
+from app import config, scheduler, webstatic
 from app.core.security import PermissionDenied
 from app.db import init_db, is_seeded
 from app.llm import registry
@@ -37,11 +37,22 @@ async def lifespan(app: FastAPI):
     else:
         registry.seed_models()
 
+    # 代码里新增的型号（比如后来的 Gemini）在已有数据库上也要出现，
+    # 否则升级后界面上看不到新供应商，只能被告知「重装一遍」。
+    added = registry.sync_models()
+    if added:
+        print(f"[boot] 模型清单已同步，新增：{', '.join(added)}")
+
     rt = config.runtime_profile()
     print(f"[boot] 运行模式：大模型={rt['llm']}（{rt.get('llm_name') or '未配置'}） 文档={rt['docs']}")
     print(f"[boot] 静态资源已驻内存：{STATIC_BYTES} 字节（{len(webstatic._CACHE)} 个文件）")
+    from app.llm import gateway
+    print(f"[boot] 模型网关：{gateway.warmup()}")
     print(f"[boot] 工作台：http://{config.HOST}:{config.PORT}/")
+    if not config.NO_SCHEDULER:
+        scheduler.start()
     yield
+    scheduler.stop()
 
 
 app = FastAPI(

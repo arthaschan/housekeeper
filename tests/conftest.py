@@ -14,6 +14,7 @@ TMP.mkdir(parents=True, exist_ok=True)
 os.environ["DATA_DIR"] = str(TMP)
 os.environ["APP_SECRET"] = "test-secret"
 os.environ["LOCAL_ONLY"] = "1"
+os.environ["NO_SCHEDULER"] = "1"
 
 sys.path.insert(0, str(ROOT))
 

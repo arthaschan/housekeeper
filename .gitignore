@@ -4,3 +4,7 @@ corpus/上传/
 __pycache__/
 .pytest_tmp/
 *.pyc
+
+# 凭证只放本地，绝不入库
+.env
+.cache/
