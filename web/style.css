@@ -384,9 +384,51 @@ table.tbl tr.clickable:hover td { background: #fbf9f4; }
 .model-card .prov { font-size: 11px; color: var(--ink-3); }
 .key-row { display: flex; gap: 8px; margin-top: 12px; }
 .key-row input { flex: 1; }
-.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 10px; }
+.perm-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 6px 14px; margin-top: 10px;
+}
 .perm { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 4px 0; }
 .perm input { margin-top: 4px; }
+
+/* ---- 系统页：左侧分区导航 + 右侧内容，功能可以一直往下加 ---- */
+.sys-wrap { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 22px; align-items: start; }
+.sys-nav { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.sys-nav .grp {
+  font-size: 10.5px; letter-spacing: .08em; color: var(--ink-3);
+  padding: 12px 10px 5px; text-transform: uppercase;
+}
+.sys-nav .grp:first-child { padding-top: 0; }
+.sys-nav a {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px;
+  font-size: 12.5px; color: var(--ink-2); cursor: pointer; user-select: none;
+}
+.sys-nav a .ico { width: 14px; text-align: center; color: var(--ink-3); font-size: 12px; }
+.sys-nav a:hover { background: #efece4; }
+.sys-nav a.active { background: var(--card); color: var(--navy); font-weight: 600; box-shadow: var(--shadow); }
+.sys-nav a.active .ico { color: var(--gold); }
+.sys-nav a.soon { color: var(--ink-3); cursor: default; }
+.sys-nav a.soon:hover { background: transparent; }
+.sys-nav a.soon em { margin-left: auto; font-style: normal; font-size: 10px; opacity: .75; }
+
+.sys-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px; align-items: start;
+}
+.kv-row {
+  display: flex; gap: 14px; justify-content: space-between; align-items: baseline;
+  padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: 12.5px;
+}
+.kv-row:last-child { border-bottom: 0; }
+.kv-row .k { color: var(--ink-3); flex: 0 0 auto; }
+.kv-row .v { text-align: right; word-break: break-all; }
+
+@media (max-width: 860px) {
+  .sys-wrap { grid-template-columns: 1fr; gap: 12px; }
+  .sys-nav { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .sys-nav .grp { display: none; }
+  .sys-nav a.soon { display: none; }
+}
 
 /* ---------------- Markdown ---------------- */
 .md { font-size: 13.5px; line-height: 1.85; color: var(--ink); }

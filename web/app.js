@@ -247,6 +247,7 @@ const NAV = [
   ] },
   { group: '管理', items: [
     { id: 'admin', label: '管理后台', icon: '⚙', perm: 'admin.all' },
+    { id: 'system', label: '系统', icon: '⚒', perm: 'admin.all' },
   ] },
 ];
 
@@ -256,7 +257,14 @@ const TITLES = {
   proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
   kb: ['培训知识库', '问讲义里的事，答案带出处；查不到就直说'],
   intel: ['金融情报', '今日简报，直接读'],
-  admin: ['管理后台', '账号、角色、模型密钥与审计'],
+  admin: ['管理后台', '账号、运行状况与审计'],
+  system: ['系统', '模型密钥、角色权限、登录密码；以后都放这里'],
+};
+
+//: 旧的地址留着不 404：模型与角色权限已经从「管理后台」搬到「系统」
+const LEGACY_ROUTES = {
+  'admin/models': 'system/models',
+  'admin/roles': 'system/roles',
 };
 
 function renderNav(active) {
@@ -283,8 +291,9 @@ function setHeader(id, crumb = '') {
 function route() {
   if (!S.user) return;
   const hash = (location.hash || '#/workbench').replace(/^#\//, '');
+  if (LEGACY_ROUTES[hash]) { location.hash = '#/' + LEGACY_ROUTES[hash]; return; }
   const [page, arg] = hash.split('/');
-  const page_ = ['workbench', 'proposal', 'kb', 'intel', 'schedule', 'admin'].includes(page)
+  const page_ = ['workbench', 'proposal', 'kb', 'intel', 'schedule', 'admin', 'system'].includes(page)
     ? page : 'workbench';
   setHeader(page_);
   const fn = {
@@ -294,6 +303,7 @@ function route() {
     intel: pageIntel,
     schedule: pageSchedule,
     admin: pageAdmin,
+    system: pageSystem,
   }[page_];
   fn(arg);
 }
@@ -1199,8 +1209,7 @@ function taskModal(meta) {
 async function pageAdmin(tab = 'overview') {
   if (!can('admin.all') && !can('user.manage')) return errorPage(new Error('无权进入管理后台'));
   const tabs = [
-    ['overview', '概况'], ['users', '用户'], ['roles', '角色权限'],
-    ['models', '模型与密钥'], ['audit', '审计'],
+    ['overview', '概况'], ['users', '用户'], ['audit', '审计'],
   ];
   $('#page').innerHTML = `
     <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -1211,11 +1220,132 @@ async function pageAdmin(tab = 'overview') {
   const body = $('#adminBody');
   try {
     if (tab === 'users') return await adminUsers(body);
-    if (tab === 'roles') return await adminRoles(body);
-    if (tab === 'models') return await adminModels(body);
     if (tab === 'audit') return await adminAudit(body);
     await adminOverview(body);
   } catch (e) { body.innerHTML = `<div class="empty"><b>读取失败</b>${esc(e.message)}</div>`; }
+}
+
+/* ---------------- 系统 ---------------- */
+//: 这一页是「系统级设置」的容器，以后新功能往后加一项即可，不用再动导航
+const SYS_TABS = [
+  { id: 'models', label: '模型与密钥', icon: '◇' },
+  { id: 'roles', label: '角色与权限', icon: '⊙' },
+  { id: 'password', label: '修改密码', icon: '⌘' },
+  { id: 'about', label: '系统信息', icon: 'ℹ' },
+];
+const SYS_NEXT = ['通知与告警', '备份与恢复', '登录设备'];
+
+async function pageSystem(tab = 'models') {
+  if (!can('admin.all')) return errorPage(new Error('无权进入系统设置'));
+  if (!SYS_TABS.some((t) => t.id === tab)) tab = 'models';
+  $('#page').innerHTML = `
+    <div class="sys-wrap">
+      <nav class="sys-nav">
+        <div class="grp">系统设置</div>
+        ${SYS_TABS.map((t) => `<a class="${t.id === tab ? 'active' : ''}" data-sys="${t.id}">
+          <span class="ico">${t.icon}</span><span>${t.label}</span></a>`).join('')}
+        <div class="grp">以后放这里</div>
+        ${SYS_NEXT.map((n) => `<a class="soon"><span>${esc(n)}</span><em>待开</em></a>`).join('')}
+      </nav>
+      <div id="sysBody"><div class="empty">加载中…</div></div>
+    </div>`;
+  document.querySelectorAll('[data-sys]').forEach((a) => {
+    a.onclick = () => { location.hash = `#/system/${a.dataset.sys}`; };
+  });
+
+  const body = $('#sysBody');
+  try {
+    if (tab === 'roles') return await adminRoles(body);
+    if (tab === 'password') return sysPassword(body);
+    if (tab === 'about') return await sysAbout(body);
+    await adminModels(body);
+  } catch (e) {
+    body.innerHTML = `<div class="empty"><b>读取失败</b>${esc(e.message)}</div>`;
+  }
+}
+
+function sysPassword(body) {
+  body.innerHTML = `
+    <section class="card" style="max-width:560px">
+      <div class="card-h"><h2>修改登录密码</h2><span class="sub">${esc(S.user.account)}</span></div>
+      <div class="card-b">
+        <label class="field"><span>当前密码</span>
+          <input id="pwOld" type="password" autocomplete="current-password" placeholder="确认是你本人"></label>
+        <label class="field" style="margin-top:12px"><span>新密码</span>
+          <input id="pwNew" type="password" autocomplete="new-password" placeholder="至少 8 位"></label>
+        <label class="field" style="margin-top:12px"><span>再输一次</span>
+          <input id="pwNew2" type="password" autocomplete="new-password" placeholder="两次要一致"></label>
+        <div class="row" style="margin-top:16px">
+          <button class="btn primary" id="pwSave">保存新密码</button>
+          <span class="tiny muted">改完当前会话照常可用。</span>
+        </div>
+        <div class="hint" style="margin-top:16px">
+          同事忘记密码时，由管理员在「管理后台 · 用户」里重置，不需要他知道旧密码。
+        </div>
+      </div>
+    </section>`;
+
+  $('#pwSave').onclick = async () => {
+    const o = $('#pwOld').value;
+    const n = $('#pwNew').value;
+    const n2 = $('#pwNew2').value;
+    if (!o) { toast('请填写当前密码', true); return; }
+    if (n.length < 8) { toast('新密码至少 8 位', true); return; }
+    if (n !== n2) { toast('两次输入的新密码不一致', true); return; }
+    const b = $('#pwSave');
+    b.disabled = true; b.textContent = '保存中…';
+    try {
+      await api('/api/auth/password', { method: 'POST', body: { old_password: o, new_password: n } });
+      ['pwOld', 'pwNew', 'pwNew2'].forEach((id) => { $('#' + id).value = ''; });
+      toast('密码已更新');
+    } catch (e) { toast(e.message, true); }
+    b.disabled = false; b.textContent = '保存新密码';
+  };
+}
+
+async function sysAbout(body) {
+  const d = await api('/api/system/info');
+  const m = d.model || {};
+  const s = d.scheduler || {};
+  const kv = (k, v) => `<div class="kv-row"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`;
+  const modelText = m.name
+    ? `${esc(m.name)}${m.has_key ? '' : ' <span class="badge warn">未配密钥 · 走本地引擎</span>'}`
+    : '<span class="muted">未指定</span>';
+  const briefText = s.today_brief
+    ? `<span class="badge ok">${esc(intelStatus(s.today_brief))}</span>
+       <span class="tiny muted">${esc((s.today_brief_at || '').slice(5, 16).replace('T', ' '))}</span>`
+    : '<span class="badge warn">今天还没有</span>';
+
+  body.innerHTML = `
+    <div class="admin-grid" style="margin-bottom:16px">
+      ${(d.counts || []).map((c) => `<div class="stat"><div class="k">${esc(c.label)}</div>
+        <div class="v">${c.n}</div></div>`).join('')}
+    </div>
+    <div class="sys-cards">
+      <section class="card">
+        <div class="card-h"><h2>运行</h2><span class="sub">${esc(d.build)}</span></div>
+        <div class="card-b">
+          ${kv('产品版本', esc(d.product) + ' v' + esc(d.version))}
+          ${kv('运行环境', esc(d.env) + (d.local_only ? ' · 强制本地模式' : ''))}
+          ${kv('运行时', 'Python ' + esc(d.python) + ' · ' + esc(d.platform))}
+          ${kv('已连续运行', esc(d.uptime))}
+          ${kv('数据库', esc(d.db_path) + '<br><span class="tiny muted">' + d.db_size_mb + ' MB</span>')}
+          ${kv('当前模型', modelText)}
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>每日简报</h2><span class="sub">定时出稿</span></div>
+        <div class="card-b">
+          ${kv('定时任务', s.running
+            ? `<span class="badge ok">运行中</span> <span class="tiny muted">每天 ${esc(s.at)}</span>`
+            : '<span class="badge warn">未运行</span>')}
+          ${kv('今日稿件', briefText)}
+          <div class="hint" style="margin-top:14px">
+            采集走不通时不会打扰使用：失败原因只写进通道状态，页面照常显示当天简报。
+          </div>
+        </div>
+      </section>
+    </div>`;
 }
 
 async function adminOverview(body) {
@@ -1322,7 +1452,7 @@ async function adminRoles(body) {
   const d = await api('/api/admin/roles');
   body.innerHTML = `
     <p class="muted small" style="margin-bottom:12px">勾选即生效。管理员角色固定为全部权限，避免把自己锁在门外。</p>
-    <div class="admin-grid">${d.items.map((r) => `
+    <div class="admin-grid" style="grid-template-columns:repeat(auto-fit,minmax(400px,1fr))">${d.items.map((r) => `
       <section class="card model-card">
         <div class="top"><div><h3>${esc(r.name)}</h3><div class="prov">${esc(r.note || '')}</div></div>
           <span class="badge ${r.code === 'admin' ? 'gold' : 'navy'}">${r.code}</span></div>
@@ -1360,7 +1490,7 @@ async function adminModels(body) {
       不配密钥也能用，只是所有生成都走本地规则引擎。当前默认：
       <b>${esc(def ? def.name : '未指定')}</b>${d.local_only ? '（服务端强制本地模式）' : ''}。
     </div>
-    <div class="admin-grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
+    <div class="admin-grid" style="grid-template-columns:repeat(auto-fit,minmax(318px,1fr))">
       ${order.map((p) => {
         const st = (d.providers || {})[p] || {};
         const list = byProvider[p];

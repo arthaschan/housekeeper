@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.config import APP_SECRET
-from app.db import insert, new_id, now_iso, q, q1
+from app.db import insert, new_id, now_iso, q, q1, update
 
 TOKEN_TTL = 12 * 3600
 
@@ -146,6 +146,36 @@ def authenticate(tenant_code: str, account: str, password: str) -> User | None:
     if not row or not verify_password(password, row["password_hash"]):
         return None
     return load_user(row["id"])
+
+
+#: 密码策略：够长比够花哨有用，这条只说下限，不强制大小写混排。
+PASSWORD_MIN = 8
+
+
+def change_password(user: User, old_password: str, new_password: str, *, ip: str = "") -> None:
+    """本人改自己的密码。
+
+    和「管理员重置他人密码」是两件事：那条走 admin.update_user，不需要旧密码；
+    这条要求旧密码，避免有人拿到别人已登录的浏览器就能改掉密码把人锁在外面。
+    """
+    row = q1(
+        "SELECT password_hash FROM employee WHERE id = ? AND tenant_id = ?",
+        (user.id, user.tenant_id),
+    )
+    if not row:
+        raise ValueError("账号不存在")
+    if not verify_password(old_password or "", row["password_hash"]):
+        raise PermissionError("当前密码不正确")
+
+    pwd = (new_password or "").strip()
+    if len(pwd) < PASSWORD_MIN:
+        raise ValueError(f"新密码至少 {PASSWORD_MIN} 位")
+    if verify_password(pwd, row["password_hash"]):
+        raise ValueError("新密码不能与当前密码相同")
+
+    update("employee", {"id": user.id}, {"password_hash": hash_password(pwd)})
+    audit(user, "auth.password.change", resource_type="employee", resource_id=user.id,
+          detail={"self_service": True}, risk="high", ip=ip)
 
 
 # ============================================================ 行级鉴权
