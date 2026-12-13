@@ -155,8 +155,12 @@ app/
 web/                  原生 JS 单页（无构建）
 scripts/import_corpus.py
 tests/                20 个行为测试
-corpus/               培训 / 方案 / 情报素材
+corpus/               培训 / 方案 / 情报素材（本地数据，不入库）
 ```
+
+`corpus/` 是客户提供的素材目录，含真实人名与内部资料，因此被 `.gitignore`
+排除、不随仓库分发。克隆本仓库后该目录为空，知识库检索需要自己放入素材并
+重建索引（见上一节的 `import_corpus`）。
 
 ---
 
