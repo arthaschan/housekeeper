@@ -158,7 +158,10 @@ def test_secretary_can_view_all_but_not_edit_others_own(client, h_secretary, h_a
 
 # ---------------------------------------------------------------- 情报
 def test_intel_draft_requires_review_before_publish(client, h_shenyan):
-    d = client.post("/api/intel/briefs", headers=h_shenyan, json={"focus": "测试"}).json()
+    # 用一天没有旧稿的日期：同一天已有稿时重出是「改写那一行、状态不动」，
+    # 那是复核后的重出，不是新出稿 —— 新出稿必须从草稿开始。
+    d = client.post("/api/intel/briefs", headers=h_shenyan,
+                    json={"brief_date": "2026-10-20", "focus": "测试", "refresh": False}).json()
     assert d["status"] == "draft"
     r = client.post(f"/api/intel/briefs/{d['id']}/review", headers=h_shenyan,
                     json={"publish": True})

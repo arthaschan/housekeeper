@@ -61,3 +61,49 @@ def test_scheduler_does_not_create_a_second_copy(client, h_shenyan):
     msg = scheduler.run_once("test")
     assert "就绪" in msg
     assert _count_today() == before
+
+
+# ---------------------------------------------------------------- 同日重出
+def _count_on(day: str) -> int:
+    return q1("SELECT COUNT(*) AS n FROM intel_brief WHERE brief_date = ?", (day,))["n"]
+
+
+def test_regenerate_rewrites_that_row_instead_of_adding_one(client, h_shenyan):
+    """同一天重出＝改写同一行。
+
+    回归背景：以前每次都新插一行，同一天就躺着两条（一条已发布、一条草稿），
+    列表里分不清哪份是最终版，读者也不知道该读哪条。
+    """
+    import json
+
+    day = "2026-11-18"
+    body = {"brief_date": day, "focus": "", "refresh": False}  # 测试里不联网采集
+    first = client.post("/api/intel/briefs", headers=h_shenyan, json=body).json()
+    n1 = _count_on(day)
+    second = client.post("/api/intel/briefs", headers=h_shenyan, json=body).json()
+
+    assert second["id"] == first["id"], "应当改写原来那一行"
+    assert _count_on(day) == n1, "不能越点越多"
+    assert second["created_at"] == first["created_at"], "创建时间不该被重出改掉"
+    assert second["updated_at"] >= first["updated_at"]
+
+    row = q1("""SELECT detail FROM audit_log
+                 WHERE action = 'intel.regenerate' AND resource_id = ?
+                 ORDER BY created_at DESC""", (first["id"],))
+    assert row is not None, "重出要留痕"
+    detail = json.loads(row["detail"] or "{}")
+    assert detail.get("mode") == "rewrite"
+
+
+def test_published_brief_is_not_overwritten_by_a_failed_model(client, h_shenyan):
+    """模型没跑成时，不能把团队已经看得到的稿子换成降级产物。
+
+    测试环境强制 LOCAL_ONLY，网关返回 local → 走的就是这条保护分支。
+    """
+    before = client.get("/api/intel/today", headers=h_shenyan).json()["brief"]
+    after = client.post("/api/intel/briefs", headers=h_shenyan,
+                        json={"brief_date": today(), "focus": "", "refresh": False}).json()
+
+    assert after["id"] == before["id"]
+    assert after["status"] == "published", "重出不该把已发布稿打回草稿"
+    assert after["content_md"] == before["content_md"], "失败的一次出稿不该覆盖正文"

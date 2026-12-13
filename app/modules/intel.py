@@ -86,16 +86,25 @@ def get_brief(user: User, bid: str) -> dict:
     return row
 
 
-def _today_row(tenant_id: str) -> dict | None:
-    """今天这一篇（不看状态）。已发布优先，其次是最新的那份。"""
+def _brief_on(tenant_id: str, brief_date: str) -> dict | None:
+    """某一天该看哪一篇：已发布优先，其次是最新的那份。
+
+    同一天理论上只有一行（重出是改写，不是新增），这里仍按优先级取，
+    是为了兼容历史数据里已经存在的同日多稿。
+    """
     return q1(
-        """SELECT id, status FROM intel_brief
+        """SELECT * FROM intel_brief
             WHERE tenant_id = ? AND brief_date = ?
             ORDER BY CASE status WHEN 'published' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
                      created_at DESC
             LIMIT 1""",
-        (tenant_id, today()),
+        (tenant_id, brief_date),
     )
+
+
+def _today_row(tenant_id: str) -> dict | None:
+    """今天这一篇（不看状态）。"""
+    return _brief_on(tenant_id, today())
 
 
 def today_brief(user: User) -> dict | None:
@@ -343,25 +352,62 @@ def generate(user: User, *, brief_date: str = "", focus: str = "", refresh: bool
     # 模型稿在入库前统一过一遍格式：标题、说明行、编号引用这些不能靠 prompt 自觉
     content_md = _clean_brief(res.text, brief_date) if res.status == "ok" else res.text
 
-    bid = new_id("brf")
+    payload_sources = sources + [
+        {"name": it["source_name"], "url": it["url"], "kind": "collected"} for it in items
+    ]
     now = now_iso()
-    insert(
-        "intel_brief",
-        {
-            "id": bid, "tenant_id": user.tenant_id, "brief_date": brief_date, "title": title,
-            "content_md": content_md, "status": "published" if autopublish else "draft",
-            "sources": json.dumps(sources + [{"name": it["source_name"], "url": it["url"],
-                                              "kind": "collected"} for it in items],
-                                  ensure_ascii=False),
-            "model": res.model,
-            "created_by": user.id, "reviewed_by": "", "created_at": now, "updated_at": now,
-        },
-    )
+    existing = _brief_on(user.tenant_id, brief_date)
+
+    # 一天只有一篇：已有稿就改写它，不再插第二条。
+    # 以前是每次都新插一行，结果同一天躺两条（一条已发布、一条草稿），
+    # 读者打开不知道该读哪条，列表里也分不清哪份是最终版。
+    if existing:
+        worse = res.status != "ok" and existing["status"] in ("published", "approved")
+        if worse:
+            # 已发布/已通过的稿不能被一次失败的出稿覆盖掉：那等于把团队看得到的
+            # 稿子换成降级产物。保留原稿，把这次失败记进审计。
+            audit(user, "intel.regenerate", resource_type="intel_brief",
+                  resource_id=existing["id"],
+                  detail={"date": brief_date, "skipped": "model_not_ok",
+                          "model": res.model, "status": res.status})
+            return get_brief(user, existing["id"])
+
+        update(
+            "intel_brief", {"id": existing["id"]},
+            {
+                "title": title,
+                "content_md": content_md,
+                "sources": json.dumps(payload_sources, ensure_ascii=False),
+                "model": res.model,
+                "updated_at": now,
+                # status / created_by / reviewed_by 一律不动：
+                # 已发布的稿重出后仍然对全员可见（读者的「九点就有稿」不能被一次重出打断），
+                # 原作者的草稿仍归原作者，审核人不因为重出就被抹掉。
+            },
+        )
+        bid = existing["id"]
+        mode = "rewrite"
+        action = "intel.regenerate"
+    else:
+        bid = new_id("brf")
+        insert(
+            "intel_brief",
+            {
+                "id": bid, "tenant_id": user.tenant_id, "brief_date": brief_date, "title": title,
+                "content_md": content_md, "status": "published" if autopublish else "draft",
+                "sources": json.dumps(payload_sources, ensure_ascii=False),
+                "model": res.model,
+                "created_by": user.id, "reviewed_by": "", "created_at": now, "updated_at": now,
+            },
+        )
+        mode = "insert"
+        action = "intel.generate"
+
     for it in items:
         update("intel_item", {"id": it["id"]}, {"status": "used"})
-    audit(user, "intel.generate", resource_type="intel_brief", resource_id=bid,
+    audit(user, action, resource_type="intel_brief", resource_id=bid,
           detail={"date": brief_date, "model": res.model, "items": len(items),
-                  "auto": autopublish, "channel_gaps": gaps})
+                  "auto": autopublish, "mode": mode, "channel_gaps": gaps})
     return get_brief(user, bid)
 
 
