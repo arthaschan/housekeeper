@@ -114,6 +114,20 @@ def insert(table: str, data: dict) -> None:
         c.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", tuple(data.values()))
 
 
+def insert_many(table: str, rows: list[dict]) -> None:
+    """批量插入走单事务。逐行 insert() 在 WAL 下每块都要一次提交，
+    导入上千篇文档时会慢一个数量级。rows 必须有相同的键顺序。"""
+    if not rows:
+        return
+    cols = ", ".join(rows[0])
+    marks = ", ".join(["?"] * len(rows[0]))
+    with tx() as c:
+        c.executemany(
+            f"INSERT INTO {table} ({cols}) VALUES ({marks})",
+            [tuple(r.values()) for r in rows],
+        )
+
+
 def update(table: str, key: dict, data: dict) -> int:
     sets = ", ".join(f"{k}=?" for k in data)
     wheres = " AND ".join(f"{k}=?" for k in key)
@@ -131,6 +145,59 @@ def delete(table: str, key: dict) -> int:
         return c.execute(f"DELETE FROM {table} WHERE {wheres}", tuple(key.values())).rowcount
 
 
+#: 老库里的 chunk_fts 是「外部内容表、只有 text/heading 两列」，需要原地升级。
+#: 与 schema.sql 末尾保持一致，迁移时用同一段 DDL 重建。
+_FTS_DDL = """
+CREATE VIRTUAL TABLE IF NOT EXISTS chunk_fts USING fts5(
+    text, heading, title, tokenize='trigram'
+);
+CREATE TRIGGER IF NOT EXISTS chunk_fts_ai AFTER INSERT ON chunk BEGIN
+    INSERT INTO chunk_fts(rowid, text, heading, title)
+    VALUES (new.rowid, new.text, new.heading,
+            (SELECT title FROM document WHERE id = new.doc_id));
+END;
+CREATE TRIGGER IF NOT EXISTS chunk_fts_ad AFTER DELETE ON chunk BEGIN
+    INSERT INTO chunk_fts(chunk_fts, rowid, text, heading, title)
+    VALUES ('delete', old.rowid, old.text, old.heading,
+            (SELECT title FROM document WHERE id = old.doc_id));
+END;
+"""
+
+
+def rebuild_fts() -> int:
+    """让 FTS 候选索引与 chunk 表对齐（老库升级、脚本批量导入后自愈）。
+
+    数量一致时直接返回，避免每次启动都重建几万条 trigram 索引；
+    结构落后（缺 title 列）时先删旧表与旧触发器再按当前定义重建。
+    """
+    try:
+        with conn() as c:
+            cols = [r[1] for r in c.execute("PRAGMA table_info(chunk_fts)")]
+            n_chunk = c.execute("SELECT COUNT(*) FROM chunk").fetchone()[0]
+            n_fts = c.execute("SELECT COUNT(*) FROM chunk_fts").fetchone()[0]
+            if "title" in cols and n_chunk == n_fts:
+                return n_fts
+            # contentful FTS5 不支持 delete-all；重建表最干净。
+            # 触发器必须一起换，否则旧的两列触发器会往三列索引里写。
+            c.execute("DROP TRIGGER IF EXISTS chunk_fts_ai")
+            c.execute("DROP TRIGGER IF EXISTS chunk_fts_ad")
+            c.execute("DROP TABLE IF EXISTS chunk_fts")
+            c.executescript(_FTS_DDL)
+            rows = c.execute(
+                "SELECT c.rowid, c.text, c.heading, d.title "
+                "FROM chunk c JOIN document d ON d.id = c.doc_id"
+            ).fetchall()
+            c.executemany(
+                "INSERT INTO chunk_fts(rowid, text, heading, title) VALUES (?,?,?,?)", rows
+            )
+            c.commit()
+        return scalar("SELECT COUNT(*) FROM chunk_fts", default=0)
+    except sqlite3.OperationalError as e:
+        # FTS5 不可用（极旧的 SQLite）时退回顺序扫描，不能因此起不来
+        print(f"[db] FTS 索引不可用，检索将退回顺序扫描：{e}")
+        return 0
+
+
 def init_db(force: bool = False) -> None:
     """建表（幂等）。force=True 清空重建 —— 仅测试与本地演示使用。"""
     if force and DB_PATH.exists():
@@ -142,6 +209,7 @@ def init_db(force: bool = False) -> None:
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with conn() as c:
         c.executescript(sql)
+    rebuild_fts()
 
 
 def is_seeded() -> bool:

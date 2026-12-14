@@ -12,7 +12,7 @@ import json
 import re
 
 from app.core.security import redact_pii
-from app.db import delete, insert, new_id, now_iso, q1
+from app.db import delete, insert_many, new_id, now_iso, q1, tx
 from app.rag.embed import embed_texts, to_blob, tokenize
 
 MAX_CHARS = 520
@@ -122,51 +122,62 @@ def ingest_document(
     pieces = chunk_text(clean)
     now = now_iso()
 
-    insert(
-        "document",
-        {
-            "id": doc_id,
-            "tenant_id": tenant_id,
-            "space_id": space_id,
-            "title": title,
-            "source_type": source_type,
-            "source_uri": source_uri,
-            "acl_scope": acl_scope,
-            "acl_owner_id": acl_owner_id or None,
-            "version": version,
-            "status": status,
-            "freshness_at": freshness_at or now,
-            "content_hash": chash,
-            "chunk_count": len(pieces),
-            "tags": json.dumps(tags or [], ensure_ascii=False),
-            "uploaded_by": uploaded_by,
-            "created_at": now,
-            "updated_at": now,
-        },
-    )
+    doc_row = {
+        "id": doc_id,
+        "tenant_id": tenant_id,
+        "space_id": space_id,
+        "title": title,
+        "source_type": source_type,
+        "source_uri": source_uri,
+        "acl_scope": acl_scope,
+        "acl_owner_id": acl_owner_id or None,
+        "version": version,
+        "status": status,
+        "freshness_at": freshness_at or now,
+        "content_hash": chash,
+        "chunk_count": len(pieces),
+        "tags": json.dumps(tags or [], ensure_ascii=False),
+        "uploaded_by": uploaded_by,
+        "created_at": now,
+        "updated_at": now,
+    }
 
     vectors = embed_texts(
         [f"{c['heading']}\n{c['text']}" if c["heading"] else c["text"] for c in pieces]
     )
-    for i, (piece, vec) in enumerate(zip(pieces, vectors)):
-        insert(
-            "chunk",
-            {
-                "id": new_id("chk"),
-                "tenant_id": tenant_id,
-                "doc_id": doc_id,
-                "space_id": space_id,
-                "seq": i,
-                "heading": piece["heading"],
-                "text": piece["text"],
-                "token_len": len(tokenize(piece["text"])),
-                "embedding": to_blob(vec),
-                "acl_scope": acl_scope,
-                "acl_dept_id": None,
-                "acl_owner_id": acl_owner_id or None,
-                "created_at": now,
-            },
-        )
+    chunk_rows = [
+        {
+            "id": new_id("chk"),
+            "tenant_id": tenant_id,
+            "doc_id": doc_id,
+            "space_id": space_id,
+            "seq": i,
+            "heading": piece["heading"],
+            "text": piece["text"],
+            "token_len": len(tokenize(piece["text"])),
+            "embedding": to_blob(vec),
+            "acl_scope": acl_scope,
+            "acl_dept_id": None,
+            "acl_owner_id": acl_owner_id or None,
+            "created_at": now,
+        }
+        for i, (piece, vec) in enumerate(zip(pieces, vectors))
+    ]
+
+    # document 与全部 chunk 必须在一个事务里：否则中途失败会留下「有文档没有块」
+    # 的空壳，而 content_hash 已存在，下次导入会被去重跳过，永远补不回来。
+    # 批量 executemany 也把逐块的 WAL 提交从 N 次降到 1 次。
+    with tx() as c:
+        cols = ", ".join(doc_row)
+        marks = ", ".join(["?"] * len(doc_row))
+        c.execute(f"INSERT INTO document ({cols}) VALUES ({marks})", tuple(doc_row.values()))
+        if chunk_rows:
+            ccols = ", ".join(chunk_rows[0])
+            cmarks = ", ".join(["?"] * len(chunk_rows[0]))
+            c.executemany(
+                f"INSERT INTO chunk ({ccols}) VALUES ({cmarks})",
+                [tuple(r.values()) for r in chunk_rows],
+            )
     return {"doc_id": doc_id, "chunks": len(pieces), "deduped": False}
 
 

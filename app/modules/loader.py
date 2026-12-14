@@ -1,7 +1,9 @@
 """文件取文：pdf / pptx / docx / md / txt。
 
-不引入重型解析库：PDF 交给系统自带的 pdftotext（macOS 与多数 Linux 都有），
-Office 文件本质是 zip + XML，用标准库就能取出全部文字。
+不引入重型解析库：PDF 优先交给系统自带的 pdftotext（macOS 与多数 Linux 都有），
+Windows 上没有它时退回纯 Python 的 pypdf；Office 文件本质是 zip + XML，
+用标准库就能取出全部文字。取出的文本按页加 Markdown 标题，检索引用能直接
+显示「第几页」，方便新人回看原文。
 取不出文字（扫描件）时明确返回空串，让上层提示「需要 OCR」，而不是假装成功。
 """
 from __future__ import annotations
@@ -13,6 +15,10 @@ import zipfile
 from pathlib import Path
 
 SUPPORTED = {".pdf", ".pptx", ".docx", ".md", ".txt", ".markdown"}
+
+#: 单篇 PDF 最多取多少页：超长产品册/条款汇编防止上传接口被拖死。
+#: 批量构建知识库时由 scripts/build_insurance_kb.py 按文件大小另行筛。
+PDF_MAX_PAGES = 200
 
 _XML_TEXT = re.compile(r"<a:t>(.*?)</a:t>|<w:t[^>]*>(.*?)</w:t>", re.S)
 _XML_PARA = re.compile(r"</a:p>|</w:p>")
@@ -27,14 +33,72 @@ def _unescape(s: str) -> str:
 
 def _pdf_text(path: Path) -> str:
     exe = shutil.which("pdftotext")
-    if not exe:
+    if exe:
+        try:
+            out = subprocess.run(
+                [exe, "-enc", "UTF-8", str(path), "-"],
+                capture_output=True, timeout=90, check=False,
+            )
+            text = out.stdout.decode("utf-8", errors="ignore")
+            if text.strip():
+                return text
+        except Exception:  # noqa: BLE001
+            pass
+    return _pymupdf_text(path) or _pypdf_text(path)
+
+
+def _pymupdf_text(path: Path) -> str:
+    """首选 PyMuPDF：比 pypdf 快、繁体与表格文字还原更好。
+
+    页码写成 Markdown 一级标题，入库后 split_sections 会把它放进 chunk.heading，
+    引用就能显示「《资料名》 · 第 12 页」。
+    """
+    try:
+        import pymupdf
+    except ImportError:
+        try:
+            import fitz as pymupdf  # type: ignore[no-redef]
+        except ImportError:
+            return ""
+    doc = None
+    try:
+        doc = pymupdf.open(str(path))
+        parts: list[str] = []
+        for i in range(min(len(doc), PDF_MAX_PAGES)):
+            try:
+                text = (doc[i].get_text() or "").strip()
+            except Exception:  # noqa: BLE001
+                text = ""
+            if text:
+                parts.append(f"# 第 {i + 1} 页\n{text}")
+        return "\n\n".join(parts)
+    except Exception:  # noqa: BLE001
+        return ""
+    finally:
+        if doc is not None:
+            try:
+                doc.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def _pypdf_text(path: Path) -> str:
+    """没装 PyMuPDF 时的纯 Python 兜底。"""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
         return ""
     try:
-        out = subprocess.run(
-            [exe, "-enc", "UTF-8", str(path), "-"],
-            capture_output=True, timeout=90, check=False,
-        )
-        return out.stdout.decode("utf-8", errors="ignore")
+        reader = PdfReader(str(path))
+        parts: list[str] = []
+        for i, page in enumerate(reader.pages[:PDF_MAX_PAGES], 1):
+            try:
+                text = (page.extract_text() or "").strip()
+            except Exception:  # noqa: BLE001
+                text = ""
+            if text:
+                parts.append(f"# 第 {i} 页\n{text}")
+        return "\n\n".join(parts)
     except Exception:  # noqa: BLE001
         return ""
 

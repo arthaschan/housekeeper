@@ -272,3 +272,27 @@ CREATE TABLE IF NOT EXISTS app_setting (
     updated_at TEXT NOT NULL,
     updated_by TEXT DEFAULT ''
 );
+
+-- ------------------------------------------------------------
+-- 检索候选层：大规模语料时不能靠 LIMIT 扫前 600 个块。
+-- FTS5 trigram 对中文按 3 字子串匹配（不依赖分词器），只做「召回」，
+-- 精排仍由 app/rag/search.py 的 BM25 + 哈希向量 + 标题命中完成。
+-- title 必须一起索引：新人常按产品名/试卷名提问（「盈御3」「IIQE 卷一」），
+-- 而这些词往往只出现在文件名里，正文一个字都没有。
+-- 索引与 chunk 表由 app/db.py 在启动时幂等对齐，增量由下面两个触发器维护。
+-- ------------------------------------------------------------
+CREATE VIRTUAL TABLE IF NOT EXISTS chunk_fts USING fts5(
+    text, heading, title, tokenize='trigram'
+);
+
+CREATE TRIGGER IF NOT EXISTS chunk_fts_ai AFTER INSERT ON chunk BEGIN
+    INSERT INTO chunk_fts(rowid, text, heading, title)
+    VALUES (new.rowid, new.text, new.heading,
+            (SELECT title FROM document WHERE id = new.doc_id));
+END;
+
+CREATE TRIGGER IF NOT EXISTS chunk_fts_ad AFTER DELETE ON chunk BEGIN
+    INSERT INTO chunk_fts(chunk_fts, rowid, text, heading, title)
+    VALUES ('delete', old.rowid, old.text, old.heading,
+            (SELECT title FROM document WHERE id = old.doc_id));
+END;

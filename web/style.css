@@ -303,6 +303,7 @@ table.tbl tr.clickable:hover td { background: #fbf9f4; }
   border-radius: 8px; padding: 6px 9px; display: flex; gap: 7px; align-items: baseline;
 }
 .cite .n { color: var(--gold); font-weight: 600; flex: none; }
+.cite .hist { color: #a2612f; font-style: normal; font-size: 10.5px; white-space: nowrap; }
 .conf { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--ink-3); margin-top: 9px; }
 .conf .bar { width: 76px; height: 4px; background: #ece7dd; border-radius: 3px; overflow: hidden; }
 .conf .bar i { display: block; height: 100%; background: var(--gold); }

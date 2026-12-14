@@ -1,5 +1,6 @@
 .venv/
-data/*.db*
+# 运行时数据：数据库、构建报告与日志（报告含源盘路径，不随仓库分发）
+data/
 corpus/
 __pycache__/
 .pytest_tmp/

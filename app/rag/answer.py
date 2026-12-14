@@ -7,15 +7,19 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 
+from app import config
 from app.core.security import User, audit
 from app.db import q
 from app.llm import gateway
 from app.rag.search import dedupe, retrieve
 
-CONFIDENCE_FLOOR = 0.45
+#: 语料换成真实网盘后，命中分整体偏低（闲聊约 0.10，真实提问约 0.40~0.55），
+#: 阈值定在 0.38：既能挡住无关闲聊，又不会把有依据的问题一律拒掉。可用环境变量覆盖。
+CONFIDENCE_FLOOR = float(config._env("CONFIDENCE_FLOOR", "0.38"))
 MAX_CONTEXT_CHARS = 4200
 
 _SENT_SPLIT = re.compile(r"(?<=[。！？；!?;])\s*|\n+")
@@ -28,10 +32,24 @@ def _spaces(kinds: list[str] | None) -> list[dict] | None:
     return q(f"SELECT id, name, kind FROM knowledge_space WHERE kind IN ({marks})", kinds)
 
 
+def _historical_year(h: dict) -> int | None:
+    """从文档标签读出「年份:20XX」；标记脚本 scripts/mark_historical_docs.py 写入。"""
+    try:
+        for tag in json.loads(h.get("tags") or "[]"):
+            if isinstance(tag, str) and tag.startswith("年份:"):
+                return int(tag[3:])
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
 def _build_context(hits: list[dict]) -> str:
     parts, used = [], 0
     for i, h in enumerate(hits, 1):
         head = h["title"] + (f" · {h['heading']}" if h["heading"] else "")
+        year = _historical_year(h)
+        if year:
+            head += f"（历史资料·{year}）"
         block = f"[{i}] 《{head}》\n{h['text']}"
         if used + len(block) > MAX_CONTEXT_CHARS:
             break
@@ -62,6 +80,9 @@ def _flatten(text: str) -> str:
         s = re.sub(r"^[#>*\-\s]+", "", s)
         s = re.sub(r"^\d+[.、]\s*", "", s)
         s = s.replace("**", "")
+        # 构建脚本写进正文的来源抬头不是「资料里的表述」，不能被当成答案摘录
+        if s.startswith(("分类：", "分类:", "来源：", "来源:")) or "仅供团队内部培训问答" in s:
+            continue
         if len(s) >= 8:
             lines.append(s)
     return "。".join(lines)
@@ -73,8 +94,11 @@ def _extractive_answer(question: str, hits: list[dict]) -> str:
     这比「假装会回答」诚实：没接大模型时，用户看到的每句话都能在原文里找到。
     """
     from app.rag.embed import tokenize
+    from app.rag.search import STOP_BIGRAMS
 
-    qset = set(tokenize(question))
+    #: 去掉「怎么 / 什么 / 可以」这类虚词，否则几乎每句话都算「命中」，
+    #: 答案会摘录到完全不相干的句子。
+    qset = set(tokenize(question)) - STOP_BIGRAMS
     picked: list[tuple[float, str, int]] = []
     for idx, h in enumerate(hits[:3], 1):
         for sent in _SENT_SPLIT.split(_flatten(h["text"])):
@@ -82,9 +106,11 @@ def _extractive_answer(question: str, hits: list[dict]) -> str:
             if len(s) < 10:
                 continue
             toks = set(tokenize(s))
-            hit = len(qset & toks) / len(qset) if qset else 0
-            if hit > 0.10:
-                picked.append((hit, s, idx))
+            common = qset & toks
+            hit = len(common) / len(qset) if qset else 0
+            #: 至少命中两个实词 bigram，避免只蹭到「客户」「怎么」就摘一句不相干的话
+            if hit > 0.18 and len(common) >= 2:
+                picked.append((hit + 0.05 * h["score"], s, idx))
     picked.sort(key=lambda x: -x[0])
 
     seen: set[str] = set()
@@ -141,8 +167,9 @@ def answer(
     if top_score < CONFIDENCE_FLOOR:
         res = {
             "answer": (
-                "现有资料里找不到可靠依据，这个问题先不给结论。"
-                "可以换个说法，或把对应讲义补充进知识库后再问。"
+                "现有资料里找不到可靠依据，这个问题先不给结论，避免误导客户。"
+                "新手可以把问题问得更具体（例如「产品名 + 想确认的步骤」），"
+                "或请队长把对应讲义补进知识库后再问。"
             ),
             "citations": [
                 {
@@ -170,13 +197,22 @@ def answer(
 
     context = _build_context(hits)
     system = (
-        "你是香港保险团队（云舟团队）的培训知识助手。规则：\n"
+        "你是香港保险团队的新人培训助手，服务对象是入行 0–1 年的保险顾问。\n"
+        "回答按这个结构组织：① 先用一句话给直接结论或「这一步该怎么做」；"
+        "② 再给 2–4 条能照着做的要点、步骤或资料里的话术原文；"
+        "③ 最后给一条注意事项或合规提醒。术语第一次出现时用括号补一句白话解释，"
+        "不要堆行业黑话。\n"
+        "规则：\n"
         "1. 只依据【资料】回答，不使用资料以外的知识。\n"
-        "2. 每个关键结论后用 [编号] 标注来源。\n"
-        "3. 资料不足时直接说「资料中没有明确说明」，不要推测。\n"
+        "2. 每个关键结论后用 [编号] 标注来源，编号必须对应【资料】里的块。\n"
+        "3. 资料不足时直接说「资料中没有明确说明」，不要推测、不要补常识。\n"
         "4. 不做任何收益承诺、不承诺核保与理赔结果；涉及税务、跨境资金、监管的表述，"
         "必须提示「以现行规定与正式文件为准」。\n"
-        "5. 用简体中文回答，保留原文的专有名词与条款编号。\n"
+        "5. 用简体中文回答，保留原文的繁体专有名词、产品名与条款编号；"
+        "引用里带「第 N 页」时，可在结尾提示新人回看原文核对。\n"
+        "6. 资料标注「历史资料·年份」时，涉及费率、优惠、奖励、竞赛、监管口径的数字与安排"
+        "不可当成现行结论，必须提醒「该出处为 YYYY 年历史资料，以现行正式文件为准」；"
+        "通用的流程与话术逻辑仍可引用，但要说明出处年份。\n"
     )
 
     res = gateway.chat(
@@ -201,6 +237,7 @@ def answer(
             "space": h["space_name"],
             "version": h["version"],
             "freshness_at": h["freshness_at"],
+            "historical_year": _historical_year(h),
         }
         for i, h in enumerate(hits[:4], 1)
     ]

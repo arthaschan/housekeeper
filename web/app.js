@@ -494,7 +494,7 @@ function renderAnswer(r) {
   const conf = Math.round((r.confidence || 0) * 100);
   const cites = (r.citations || []).map((c) => `
     <div class="cite"><span class="n">[${c.index}]</span>
-      <span>${esc(c.title)}${c.heading ? ' · ' + esc(c.heading) : ''}</span></div>`).join('');
+      <span>${esc(c.title)}${c.heading ? ' · ' + esc(c.heading) : ''}${c.historical_year ? ` <em class="hist">历史资料·${c.historical_year}（以现行文件为准）</em>` : ''}</span></div>`).join('');
   return `
     <div class="who">助手 <span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : '已给依据'}</span></div>
     <div>${md(r.answer)}</div>
@@ -518,17 +518,18 @@ async function pageKb() {
         <div class="chat">
           <div class="chat-log" id="kbLog" style="max-height:520px">
             <div class="msg ai"><div class="who">助手</div>
-              我读过的资料包括 MDRT 冲刺营讲义、团队培训方法与话术、团队课件。问做法、问话术、问异议处理都可以；
-              问到资料外的内容，我会说「找不到依据」。
+              资料按十类整理：牌照考试与入行、产品与条款、核保与签单、缴费与保单服务、理赔、
+              销售话术与异议、制度与报酬、系统与工具、市场与优惠、培训与会议。
+              问流程、问话术、问条款都可以；每个结论都标出处与页码，资料外的内容我会说「找不到依据」。
             </div>
           </div>
           <div class="suggest">
-            <button data-q="客户说投资可能赚得更多，怎么回应">投资更高收益</button>
-            <button data-q="储蓄险的保证与非保证利益怎么讲">保证与非保证</button>
-            <button data-q="新人第一堂课应该交付什么">新人第一课</button>
+            <button data-q="医疗险理赔需要准备什么文件？">理赔文件</button>
+            <button data-q="新人入职后 IA 账户怎么设立？">入职开户</button>
+            <button data-q="客户说怕锁太久，怎么回应">资金锁太久</button>
           </div>
           <form class="chat-form" id="kbForm">
-            <textarea id="kbQ" placeholder="例如：客户问「到退休时香港的钱还能汇回内地吗」怎么答？"></textarea>
+            <textarea id="kbQ" placeholder="例如：IIQE 卷三长期保险考试怎么复习？"></textarea>
             <button class="btn primary" type="submit">提问</button>
           </form>
         </div>

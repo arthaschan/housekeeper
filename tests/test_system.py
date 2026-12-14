@@ -22,7 +22,7 @@ def test_health_and_bootstrap(client):
 
 def test_kb_answers_with_citations(client, h_advisor):
     r = client.post("/api/kb/ask", headers=h_advisor,
-                    json={"question": "客户说怕锁太久，孩子要买房，怎么回应"})
+                    json={"question": "IIQE 卷一考试要怎么复习？"})
     assert r.status_code == 200
     d = r.json()
     assert d["refused"] is False

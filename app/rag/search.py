@@ -1,15 +1,19 @@
-"""混合检索：BM25（关键词）+ 哈希向量（字面相似）→ 绝对分数标定 → 排序。
+"""混合检索：FTS 召回 → BM25（关键词）+ 哈希向量（字面相似）→ 绝对分数标定 → 排序。
 
-两个必须坚持的点：
+三个必须坚持的点：
 1. **ACL 在 SQL 阶段过滤**，不是查完再筛 —— 后者一旦某处忘了过滤就是越权。
 2. **分数用绝对标定**，不做「候选集内归一化」。后者会让再差的一组材料
    也产生一个 1.0 的第一名，于是无关问题也会被自信地回答出来。
+3. **候选先从全库召回**，不能靠 `LIMIT 600` 扫最早插入的 600 个块 ——
+   素材上量之后，后面的资料会永远检索不到（本项目踩过的坑）。
 """
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 
+from app import config
 from app.core.security import User, doc_acl_clause
 from app.db import q
 from app.rag.embed import cosine, embed_one, from_blob, tokenize
@@ -20,9 +24,35 @@ B = 0.75
 #: 绝对标定常数：把原始 BM25 / 余弦映射到 0~1。
 #: BM_SCALE 按本库实测取 30：真实问题命中约 30~47，闲聊问题约 15，
 #: 取 14 会让所有查询都饱和到 1.0，分数就失去区分度（踩过的坑）。
-BM_SCALE = 30.0
+#: 语料规模变化后可用环境变量 BM_SCALE 现场校准，不必改代码。
+BM_SCALE = float(config._env("BM_SCALE", "30"))
 VEC_SCALE = 0.38
 W_BM, W_VEC, W_TITLE = 0.50, 0.30, 0.20
+
+#: 新人常用口语 → 资料里的书面说法。只用于「召回」，绝不作为答案依据：
+#: 新手会问「客户说怕锁太久怎么回应」，讲义却写成「流动性 / 现金价值 / 异议处理」。
+#: 不补这一层，口语提问在专业资料里几乎检索不到东西。
+QUERY_EXPANSION: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+    (("怕锁太久", "锁太久", "鎖太久", "锁死", "鎖死", "资金锁", "資金鎖"),
+     ("流动性", "現金價值", "现金价值", "提取", "退保", "資金靈活", "资金灵活")),
+    (("买房", "買房", "要用钱", "要用錢", "结婚用", "結婚用", "教育金"),
+     ("提取", "靈活", "现金价值", "現金價值", "部分退保", "用款")),
+    (("怎么回应", "怎麼回應", "怎么回答", "如何回应", "客户说", "客戶說", "异议", "異議"),
+     ("話術", "话术", "異議處理", "异议处理", "回應", "回应", "示範", "示范")),
+    (("核保", "體檢", "体检", "既往症"), ("健康告知", "核保指引", "財務核保", "财务核保", "病歷")),
+    (("理赔", "理賠", "索赔", "索償"), ("索償文件", "索赔文件", "理賠申請", "理赔申请", "住院收據")),
+    (("佣金", "報酬", "报酬", "收入"), ("佣金表", "報酬及福利", "报酬及福利", "獎賞", "奖赏")),
+]
+W_EXPAND = 0.06
+
+
+def expansion_terms(query: str) -> list[str]:
+    out: list[str] = []
+    for keys, adds in QUERY_EXPANSION:
+        if any(k in query for k in keys):
+            out.extend(adds)
+    return list(dict.fromkeys(out))
+
 
 #: 问句里的高频虚词：它们几乎每篇都出现，参与打分只会抬高所有人的分数。
 STOP_BIGRAMS = {
@@ -35,8 +65,21 @@ def _bm25(query_tokens: list[str], docs: list[dict]) -> list[float]:
     n = len(docs)
     if not n or not query_tokens:
         return [0.0] * n
-    doc_tokens = [tokenize(d["text"] + " " + (d.get("heading") or "")) for d in docs]
-    avgdl = sum(len(t) for t in doc_tokens) / n or 1.0
+
+    #: FTS 用 OR 召回，多数候选只沾到一个 3 字片段。先用字符串包含做廉价预筛，
+    #: 只对真正可能出现 query bigram 的块做 tokenize —— 语料上万块时差别是秒级。
+    doc_tokens: list[list[str]] = []
+    lengths: list[int] = []
+    for d in docs:
+        blob = d["text"] + " " + (d.get("heading") or "")
+        if any(t in blob for t in query_tokens):
+            toks = tokenize(blob)
+            doc_tokens.append(toks)
+            lengths.append(len(toks) or 1)
+        else:
+            doc_tokens.append([])
+            lengths.append(d.get("token_len") or 1)
+    avgdl = sum(lengths) / n or 1.0
 
     df: Counter = Counter()
     for toks in doc_tokens:
@@ -44,9 +87,11 @@ def _bm25(query_tokens: list[str], docs: list[dict]) -> list[float]:
             df[t] += 1
 
     scores = []
-    for toks in doc_tokens:
+    for toks, dl in zip(doc_tokens, lengths):
+        if not toks:
+            scores.append(0.0)
+            continue
         tf = Counter(toks)
-        dl = len(toks) or 1
         s = 0.0
         for term in query_tokens:
             if term not in tf:
@@ -57,7 +102,58 @@ def _bm25(query_tokens: list[str], docs: list[dict]) -> list[float]:
     return scores
 
 
-def _fetch(user: User, space_ids: list[str] | None, kinds: list[str] | None, limit: int) -> list[dict]:
+#: FTS5 trigram 最少 3 个字符，中文按 3 字滑窗切片，英文按词切。
+_TERM_MAX = 48
+_CJK_RUN = re.compile(r"[\u4e00-\u9fff]{3,}")
+_WORD = re.compile(r"[a-zA-Z0-9]{3,}")
+
+
+def _fts_terms(query: str, extra: list[str] | None = None) -> list[str]:
+    source = query + " " + " ".join(extra or [])
+    terms: list[str] = []
+    for seg in _CJK_RUN.findall(source):
+        terms.extend(seg[i : i + 3] for i in range(len(seg) - 2))
+    terms.extend(_WORD.findall(source.lower()))
+    seen: set[str] = set()
+    out: list[str] = []
+    for t in terms:
+        if t not in seen:
+            seen.add(t)
+            out.append(t)
+        if len(out) >= _TERM_MAX:
+            break
+    return out
+
+
+def _candidate_ids(query: str, budget: int, extra: list[str] | None = None) -> list[int] | None:
+    """用 FTS 从全库召回候选 chunk rowid；返回 None 表示「退回顺序扫描」。
+
+    FTS 只负责召回，不负责权限与排序：ACL / kind / space 仍由 _fetch 在 SQL 里过滤，
+    最终分数仍由 BM25 + 向量 + 标题命中三路绝对标定给出。
+    """
+    terms = _fts_terms(query, extra)
+    if not terms:
+        return None
+    expr = " OR ".join(f'"{t}"' for t in terms)
+    try:
+        rows = q(
+            # 标题/小标题命中比正文里蹭到一个 3 字片段更有价值，召回时给更高权重
+            "SELECT rowid FROM chunk_fts WHERE chunk_fts MATCH ? "
+            "ORDER BY bm25(chunk_fts, 1.0, 2.0, 3.0) LIMIT ?",
+            (expr, budget),
+        )
+        return [int(r["rowid"]) for r in rows]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _fetch(
+    user: User,
+    space_ids: list[str] | None,
+    kinds: list[str] | None,
+    limit: int,
+    candidate_ids: list[int] | None = None,
+) -> list[dict]:
     clause, params = doc_acl_clause(user, "c")
     sql = (
         "SELECT c.id, c.doc_id, c.space_id, c.seq, c.heading, c.text, c.embedding, "
@@ -77,6 +173,12 @@ def _fetch(user: User, space_ids: list[str] | None, kinds: list[str] | None, lim
         marks = ",".join(["?"] * len(space_ids))
         sql += f" AND c.space_id IN ({marks})"
         p.extend(space_ids)
+    if candidate_ids is not None:
+        if not candidate_ids:
+            return []
+        marks = ",".join(["?"] * len(candidate_ids))
+        sql += f" AND c.rowid IN ({marks})"
+        p.extend(candidate_ids)
     sql += " LIMIT ?"
     p.append(limit)
     return q(sql, p)
@@ -89,13 +191,16 @@ def retrieve(
     space_ids: list[str] | None = None,
     kinds: list[str] | None = None,
     top_k: int = 6,
-    limit: int = 600,
+    limit: int = 800,
 ) -> list[dict]:
     """返回按相关度降序的块列表，每项含 score(0~1) 与两路原始分。"""
     query = (query or "").strip()
     if not query:
         return []
-    docs = _fetch(user, space_ids, kinds, limit)
+    #: 候选预算与精排上限一致，保证 FTS 召回的块全部进入精排（顺序由精排决定）
+    budget = max(limit, 800)
+    extra = expansion_terms(query)
+    docs = _fetch(user, space_ids, kinds, budget, _candidate_ids(query, budget, extra))
     if not docs:
         return []
 
@@ -111,11 +216,14 @@ def retrieve(
     for i, d in enumerate(docs):
         bm_abs = min(1.0, bm25[i] / BM_SCALE)
         vec_abs = min(1.0, max(0.0, vec[i]) / VEC_SCALE)
+        blob = d["text"] + " " + (d.get("heading") or "")
         head = f"{d['title']} {d.get('heading') or ''}"
         title_hit = 1.0 if any(t in head for t in qset if len(t) > 1) else 0.0
-        rel = W_BM * bm_abs + W_VEC * vec_abs + W_TITLE * title_hit
+        #: 口语→术语的召回加成只补给「确实讲到该术语」的块，不凭空抬分
+        expand_hit = 1.0 if any(t in blob for t in extra) else 0.0
+        rel = W_BM * bm_abs + W_VEC * vec_abs + W_TITLE * title_hit + W_EXPAND * expand_hit
 
-        dtokens = set(tokenize(d["text"] + " " + (d.get("heading") or "")))
+        dtokens = set(tokenize(blob))
         coverage = len(qset & dtokens) / len(qset) if qset else 0.0
 
         scored.append(
@@ -130,10 +238,12 @@ def retrieve(
                 "text": d["text"],
                 "version": d["version"],
                 "freshness_at": d["freshness_at"],
+                "tags": d["tags"],
                 "score": round(rel, 4),
                 "bm25": round(bm_abs, 4),
                 "vector": round(vec_abs, 4),
                 "coverage": round(coverage, 4),
+                "expanded": bool(expand_hit),
             }
         )
 
