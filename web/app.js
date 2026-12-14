@@ -234,6 +234,45 @@ function logout() {
   showLogin();
 }
 
+/* 改自己的密码：人人可用，不需要任何管理权限。
+   管理员重置别人的密码在「管理后台 · 用户」里，走的是另一条路。 */
+function selfPasswordModal() {
+  openModal(`
+    <div class="modal-h"><h3>修改登录密码</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <p class="form-note">${esc(S.user.name)}（${esc(S.user.account)}）· 改完当前会话照常可用，别处下次登录用新密码。</p>
+      <label class="field"><span>当前密码</span>
+        <input id="pmOld" type="password" autocomplete="current-password" placeholder="先确认是你本人"></label>
+      <label class="field" style="margin-top:12px"><span>新密码</span>
+        <input id="pmNew" type="password" autocomplete="new-password" placeholder="至少 8 位"></label>
+      <label class="field" style="margin-top:12px"><span>再输一次</span>
+        <input id="pmNew2" type="password" autocomplete="new-password" placeholder="两次要一致"></label>
+      <p class="form-note" style="margin-top:14px">忘了密码不用自助：找管理员在「管理后台 · 用户」里重置，他不需要知道旧密码。</p>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+      <button class="btn primary" id="pmSave">保存新密码</button></div>`);
+
+  $('#pmSave').onclick = async () => {
+    const o = $('#pmOld').value;
+    const n = $('#pmNew').value;
+    const n2 = $('#pmNew2').value;
+    if (!o) { toast('请填写当前密码', true); return; }
+    if (n.length < 8) { toast('新密码至少 8 位', true); return; }
+    if (n !== n2) { toast('两次输入的新密码不一致', true); return; }
+    const b = $('#pmSave');
+    b.disabled = true; b.textContent = '保存中…';
+    try {
+      await api('/api/auth/password', { method: 'POST', body: { old_password: o, new_password: n } });
+      closeModal();
+      toast('密码已更新');
+    } catch (e) {
+      toast(e.message, true);
+      b.disabled = false; b.textContent = '保存新密码';
+    }
+  };
+  $('#pmOld').focus();
+}
+
 /* ---------------- 导航与路由 ---------------- */
 const NAV = [
   { group: '我的工作', items: [
@@ -1231,7 +1270,6 @@ async function pageAdmin(tab = 'overview') {
 const SYS_TABS = [
   { id: 'models', label: '模型与密钥', icon: '◇' },
   { id: 'roles', label: '角色与权限', icon: '⊙' },
-  { id: 'password', label: '修改密码', icon: '⌘' },
   { id: 'about', label: '系统信息', icon: 'ℹ' },
 ];
 const SYS_NEXT = ['通知与告警', '备份与恢复', '登录设备'];
@@ -1257,51 +1295,11 @@ async function pageSystem(tab = 'models') {
   const body = $('#sysBody');
   try {
     if (tab === 'roles') return await adminRoles(body);
-    if (tab === 'password') return sysPassword(body);
     if (tab === 'about') return await sysAbout(body);
     await adminModels(body);
   } catch (e) {
     body.innerHTML = `<div class="empty"><b>读取失败</b>${esc(e.message)}</div>`;
   }
-}
-
-function sysPassword(body) {
-  body.innerHTML = `
-    <section class="card" style="max-width:560px">
-      <div class="card-h"><h2>修改登录密码</h2><span class="sub">${esc(S.user.account)}</span></div>
-      <div class="card-b">
-        <label class="field"><span>当前密码</span>
-          <input id="pwOld" type="password" autocomplete="current-password" placeholder="确认是你本人"></label>
-        <label class="field" style="margin-top:12px"><span>新密码</span>
-          <input id="pwNew" type="password" autocomplete="new-password" placeholder="至少 8 位"></label>
-        <label class="field" style="margin-top:12px"><span>再输一次</span>
-          <input id="pwNew2" type="password" autocomplete="new-password" placeholder="两次要一致"></label>
-        <div class="row" style="margin-top:16px">
-          <button class="btn primary" id="pwSave">保存新密码</button>
-          <span class="tiny muted">改完当前会话照常可用。</span>
-        </div>
-        <div class="hint" style="margin-top:16px">
-          同事忘记密码时，由管理员在「管理后台 · 用户」里重置，不需要他知道旧密码。
-        </div>
-      </div>
-    </section>`;
-
-  $('#pwSave').onclick = async () => {
-    const o = $('#pwOld').value;
-    const n = $('#pwNew').value;
-    const n2 = $('#pwNew2').value;
-    if (!o) { toast('请填写当前密码', true); return; }
-    if (n.length < 8) { toast('新密码至少 8 位', true); return; }
-    if (n !== n2) { toast('两次输入的新密码不一致', true); return; }
-    const b = $('#pwSave');
-    b.disabled = true; b.textContent = '保存中…';
-    try {
-      await api('/api/auth/password', { method: 'POST', body: { old_password: o, new_password: n } });
-      ['pwOld', 'pwNew', 'pwNew2'].forEach((id) => { $('#' + id).value = ''; });
-      toast('密码已更新');
-    } catch (e) { toast(e.message, true); }
-    b.disabled = false; b.textContent = '保存新密码';
-  };
 }
 
 async function sysAbout(body) {
@@ -1635,6 +1633,34 @@ function errorPage(e) {
 }
 
 /* ---------------- 启动 ---------------- */
+function wireUserMenu() {
+  const chip = $('#userChip');
+  const menu = $('#userMenu');
+  const toggle = (open) => {
+    menu.hidden = !open;
+    chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  toggle(false);
+  chip.onclick = (e) => {
+    if (e.target.closest('.user-menu')) return;      // 点菜单里的按钮不重开
+    toggle(menu.hidden);
+  };
+  chip.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(menu.hidden); }
+  };
+  menu.querySelectorAll('[data-act]').forEach((b) => {
+    b.onclick = () => {
+      toggle(false);
+      if (b.dataset.act === 'password') selfPasswordModal();
+      else logout();
+    };
+  });
+  // 点别处收起
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#userChip')) toggle(false);
+  });
+}
+
 function boot() {
   S.booted = true;
   $('#login').hidden = true;
@@ -1643,6 +1669,7 @@ function boot() {
   $('#userRole').textContent = S.user.role_name + (S.user.title ? ' · ' + S.user.title : '');
   $('#userAvatar').textContent = S.user.name.slice(0, 1);
   $('#todayChip').textContent = `${fmtDateCN(fmtDay(new Date()))} 周${WEEK[new Date().getDay()]}`;
+  wireUserMenu();
   const rt = S.runtime || {};
   $('#runtime').innerHTML = `模型：<b>${rt.llm === 'real' ? esc(rt.llm_name || '已接入') : '本地引擎'}</b><br>文档 <b>${rt.docs || 0}</b> 篇 · v1.0`;
   if (!location.hash) location.hash = '#/workbench';

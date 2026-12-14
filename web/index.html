@@ -66,11 +66,20 @@
       </div>
       <div class="spacer"></div>
       <div class="today-chip" id="todayChip"></div>
-      <div class="user-chip">
+      <div class="user-chip" id="userChip" role="button" tabindex="0" title="账号设置">
         <div class="avatar" id="userAvatar">—</div>
         <div class="col">
           <span class="u-name" id="userName">—</span>
           <span class="u-role" id="userRole">—</span>
+        </div>
+        <span class="caret">▾</span>
+        <div class="user-menu" id="userMenu" hidden>
+          <button type="button" data-act="password">
+            <span>修改密码</span><em>改自己的登录密码</em>
+          </button>
+          <button type="button" data-act="logout">
+            <span>退出登录</span><em>换人用这台机器</em>
+          </button>
         </div>
       </div>
     </header>

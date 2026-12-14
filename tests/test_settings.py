@@ -70,3 +70,33 @@ def test_change_password_roundtrip(client, h_admin):
         client.patch(f"/api/admin/users/{eid}", headers=h_admin, json={"password": "123456"})
 
     assert _login(client, "admin", "123456").status_code == 200
+
+
+def test_advisor_can_change_own_password(client, h_advisor, h_admin):
+    """改自己的密码不需要任何管理权限：顾问（只有 5 项业务权限）也行。
+
+    界面入口是右上角姓名下拉；后端必须是「本人 + 旧密码」，不是靠角色放行。
+    """
+    new_pwd = "Temp#2026adv"
+    try:
+        r = client.post("/api/auth/password", headers=h_advisor,
+                        json={"old_password": "123456", "new_password": new_pwd})
+        assert r.status_code == 200
+        assert _login(client, "zhouyu", new_pwd).status_code == 200
+        assert _login(client, "zhouyu", "123456").status_code == 401
+    finally:
+        users = client.get("/api/admin/users", headers=h_admin).json()["items"]
+        eid = next(u["id"] for u in users if u["account"] == "zhouyu")
+        client.patch(f"/api/admin/users/{eid}", headers=h_admin, json={"password": "123456"})
+
+    assert _login(client, "zhouyu", "123456").status_code == 200
+
+
+def test_advisor_cannot_reset_others_password(client, h_advisor, h_admin):
+    """「管理员可以改所有人」的另一半：非管理员不能重置别人。"""
+    users = client.get("/api/admin/users", headers=h_admin).json()["items"]
+    other = next(u["id"] for u in users if u["account"] == "shenyan")
+    r = client.patch(f"/api/admin/users/{other}", headers=h_advisor,
+                     json={"password": "Hijack#2026"})
+    assert r.status_code == 403
+    assert _login(client, "shenyan", "123456").status_code == 200
