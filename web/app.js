@@ -294,7 +294,7 @@ const TITLES = {
   workbench: ['工作台', '左边问 AI 助手，右边看日程、待办与最近产出'],
   schedule: ['日程任务', '自己的时间自己管，全员日程由秘书与领导发布'],
   proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
-  kb: ['培训知识库', '问讲义里的事，答案带出处；查不到就直说'],
+  kb: ['培训知识库', '资料目录、导入与内容缺口；问答请到工作台 AI 助手'],
   intel: ['金融情报', '今日简报，直接读'],
   admin: ['管理后台', '账号、运行状况与审计'],
   system: ['系统', '模型密钥、角色权限、登录密码；以后都放这里'],
@@ -366,6 +366,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal
 /* ---------------- 工作台 ---------------- */
 // 工作台对话记在内存里：切到别的页再回来，刚才聊的内容还在。刷新页面才清空。
 let WB_CHAT = [];
+let WB_MODE = 'auto';
+const WB_MODES = [
+  ['auto', '自动'],
+  ['kb', '知识库问答'],
+  ['intel', '今日情报'],
+  ['schedule', '日程待办'],
+];
 const WB_SUGS = [
   { label: '怕锁太久', desc: '客户说怕锁太久，孩子要买房，怎么回应' },
   { label: '分红不确定', desc: '分红以后不一定有，怎么讲' },
@@ -400,7 +407,7 @@ async function pageWorkbench() {
             <div class="cx-empty" id="wbEmpty">
               <div class="asst-av lg">云</div>
               <h3>${esc(d.greeting)}</h3>
-              <p>可以问我培训资料里的做法。比如「客户说怕锁太久怎么回应」，我会给出讲义原文的表述并标出处；找不到依据时会直接说找不到。</p>
+              <p>可以问我培训资料里的做法、今天的日程与待办，或者今天的情报简报。资料类回答会标出处；资料里没有的会直接说找不到。</p>
               <div class="cx-sugs">
                 ${WB_SUGS.map((s) => `
                   <button type="button" class="cx-sug" data-q="${esc(s.desc)}">
@@ -409,12 +416,15 @@ async function pageWorkbench() {
               </div>
             </div>
           </div>
+          <div class="wb-modes" id="wbModes">
+            ${WB_MODES.map(([v, l]) => `<button type="button" data-mode="${v}" class="${WB_MODE === v ? 'on' : ''}">${l}</button>`).join('')}
+          </div>
           <div class="composer-wrap">
             <form class="composer" id="wbForm">
               <textarea id="wbQ" rows="1" placeholder="问一个客户场景，或一句讲义里的做法…"></textarea>
               <button class="send" type="submit" title="发送（Enter）" aria-label="发送">↑</button>
             </form>
-            <div class="composer-foot">Enter 发送 · Shift+Enter 换行　回答来自培训资料并标注出处，资料里没有会直接说找不到。</div>
+            <div class="composer-foot">Enter 发送 · Shift+Enter 换行　资料类回答带出处；「自动」会按问题判断是查资料、看日程还是看情报。</div>
           </div>
         </div>
       </section>
@@ -520,7 +530,19 @@ async function pageWorkbench() {
   });
   const reset = $('#wbReset');
   if (reset) reset.onclick = () => { WB_CHAT = []; pageWorkbench(); };
-  bindChat($('#wbForm'), $('#wbQ'), $('#wbLog'), WB_CHAT);
+  document.querySelectorAll('#wbModes [data-mode]').forEach((b) => {
+    b.onclick = () => {
+      WB_MODE = b.dataset.mode;
+      document.querySelectorAll('#wbModes [data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
+  bindChat($('#wbForm'), $('#wbQ'), $('#wbLog'), WB_CHAT, { mode: () => WB_MODE });
+  const pending = sessionStorage.getItem('pendingAsk');
+  if (pending) {
+    sessionStorage.removeItem('pendingAsk');
+    $('#wbQ').value = pending;
+    $('#wbForm').requestSubmit();
+  }
 }
 
 /* ---------------- 对话组件（工作台与知识库共用） ---------------- */
@@ -531,7 +553,7 @@ function cxAiHtml(inner, extra = '') {
   return `<div class="cx-msg ai${extra ? ' ' + extra : ''}"><div class="asst-av">云</div><div class="cx-body">${inner}</div></div>`;
 }
 
-function bindChat(form, input, log, store = null) {
+function bindChat(form, input, log, store = null, opts = {}) {
   let busy = false;
   const autoGrow = () => {
     input.style.height = 'auto';
@@ -563,7 +585,9 @@ function bindChat(form, input, log, store = null) {
     const send = form.querySelector('button[type="submit"]');
     if (send) send.disabled = true;
     try {
-      const r = await api('/api/chat', { method: 'POST', body: { question: q } });
+      const body = { question: q };
+      if (opts.mode) body.mode = opts.mode();
+      const r = await api('/api/chat', { method: 'POST', body });
       const inner = renderAnswer(r);
       const extra = r.refused ? 'refused' : '';
       holder.className = 'cx-msg ai' + (extra ? ' ' + extra : '');
@@ -584,11 +608,15 @@ function renderAnswer(r) {
   const cites = (r.citations || []).map((c) => `
     <div class="cite"><span class="n">[${c.index}]</span>
       <span>${esc(c.title)}${c.heading ? ' · ' + esc(c.heading) : ''}${c.historical_year ? ` <em class="hist">历史资料·${c.historical_year}（以现行文件为准）</em>` : ''}</span></div>`).join('');
-  const hasMeta = r.confidence != null || r.model;
+  const links = (r.links || []).map((l) => `<a class="cx-link" href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
+  const mode = r.mode || 'kb';
+  const okLabel = mode === 'intel' ? '今日简报' : (mode === 'schedule' ? '今日安排' : '已给依据');
+  const hasMeta = mode === 'kb' && (r.confidence != null || r.model);
   return `
-    <div class="cx-ans-h"><span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : '已给依据'}</span></div>
+    <div class="cx-ans-h"><span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : okLabel}</span></div>
     <div class="md">${md(r.answer)}</div>
     ${cites ? `<div class="cites">${cites}</div>` : ''}
+    ${links ? `<div class="cx-links">${links}</div>` : ''}
     ${hasMeta ? `<div class="conf"><span>相关度 ${conf}%</span><span class="bar"><i style="width:${Math.min(100, conf)}%"></i></span>
       <span>${esc(r.model || '')}</span></div>` : ''}`;
 }
@@ -600,32 +628,38 @@ async function pageKb() {
   let data;
   try { data = await api('/api/kb/docs'); } catch (e) { return errorPage(e); }
 
+  const docs = data.docs || [];
+  const stats = data.stats.training || {};
+  const gaps = data.gaps || [];
+  const tags = {};
+  const formats = new Set();
+  docs.forEach((d) => {
+    (d.tags || []).forEach((t) => { tags[t] = (tags[t] || 0) + 1; });
+    if (d.source_type) formats.add(String(d.source_type).toLowerCase());
+  });
+  const latest = docs.reduce((a, d) => (d.created_at > a ? d.created_at : a), '');
+  const tagList = Object.keys(tags).sort((a, b) => tags[b] - tags[a] || a.localeCompare(b));
+
   $('#page').innerHTML = `
+    <div class="kb-top">
+      <div class="kb-stat"><div class="k">资料</div><div class="v">${stats.docs || 0}<small>篇</small></div></div>
+      <div class="kb-stat"><div class="k">分段</div><div class="v">${stats.chunks || 0}<small>段</small></div></div>
+      <div class="kb-stat"><div class="k">格式</div><div class="v">${formats.size}<small>种</small></div></div>
+      <div class="kb-stat"><div class="k">最近更新</div><div class="v sm">${latest ? esc(fmtDateCN(latest)) : '—'}</div></div>
+    </div>
+
     <div class="kb-grid">
       <section class="card">
-        <div class="card-h"><h2>问培训资料</h2><span class="sub">答案来自已导入的讲义，带出处</span>
-          <div class="spacer"></div><span class="badge">${(data.stats.training || {}).docs || 0} 篇 · ${(data.stats.training || {}).chunks || 0} 段</span></div>
-        <div class="cx kb-chat">
-          <div class="cx-log" id="kbLog">
-            <div class="cx-msg ai">
-              <div class="asst-av">云</div>
-              <div class="cx-body">资料按十类整理：牌照考试与入行、产品与条款、核保与签单、缴费与保单服务、理赔、
-              销售话术与异议、制度与报酬、系统与工具、市场与优惠、培训与会议。
-              问流程、问话术、问条款都可以；每个结论都标出处与页码，资料外的内容我会说「找不到依据」。</div>
-            </div>
+        <div class="card-h"><h2>资料目录</h2><span class="sub">问答请到工作台的 AI 助手</span>
+          <div class="spacer"></div>
+          <input id="kbSearch" class="kb-search" placeholder="搜索标题、标签…">
+        </div>
+        <div class="card-b">
+          <div class="kb-filters" id="kbFilters">
+            <button class="kb-chip on" data-tag="">全部 ${docs.length}</button>
+            ${tagList.map((t) => `<button class="kb-chip" data-tag="${esc(t)}">${esc(t)} ${tags[t]}</button>`).join('')}
           </div>
-          <div class="cx-chips">
-            <button data-q="医疗险理赔需要准备什么文件？">理赔文件</button>
-            <button data-q="新人入职后 IA 账户怎么设立？">入职开户</button>
-            <button data-q="客户说怕锁太久，怎么回应">资金锁太久</button>
-          </div>
-          <div class="composer-wrap">
-            <form class="composer" id="kbForm">
-              <textarea id="kbQ" rows="1" placeholder="例如：IIQE 卷三长期保险考试怎么复习？"></textarea>
-              <button class="send" type="submit" title="发送（Enter）" aria-label="提问">↑</button>
-            </form>
-            <div class="composer-foot">Enter 发送 · Shift+Enter 换行</div>
-          </div>
+          <div id="docList"></div>
         </div>
       </section>
 
@@ -634,50 +668,63 @@ async function pageKb() {
         <section class="card">
           <div class="card-h"><h2>导入资料</h2><span class="sub">仅管理员</span></div>
           <div class="card-b">
-            <div class="drop" id="drop">点击选择或拖入文件<br><span class="tiny muted">支持 PDF / PPTX / DOCX / MD / TXT，以及 ZIP / RAR / 7Z / TAR / GZ 等压缩包；单文件 ≤ 200MB</span></div>
+            <div class="drop" id="drop">点击选择或拖入文件<br><span class="tiny muted">${esc(KB_HAVE)}</span></div>
             <input type="file" id="fileInput" hidden accept="${KB_ACCEPT}">
             <div class="form-note">压缩包会展开后逐篇入库（只读取支持的文字类文件）；扫描件取不出文字时如实说明，不会假装入库。</div>
             <button class="btn sm ghost" id="pasteBtn" style="margin-top:12px">粘贴纯文本入库</button>
           </div>
-        </section>` : ''}
-
-        <section class="card">
-          <div class="card-h"><h2>已导入</h2><span class="sub">按时间倒序</span></div>
-          <div class="card-b" style="max-height:520px;overflow:auto" id="docList"></div>
         </section>
+        <section class="card">
+          <div class="card-h"><h2>内容缺口</h2><span class="sub">最近 90 天没答上来的问题</span></div>
+          <div class="card-b" id="gapList"></div>
+        </section>` : `
+        <section class="card">
+          <div class="card-h"><h2>资料说明</h2></div>
+          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按十类整理：牌照考试与入行、产品与条款、核保与签单、缴费与保单服务、理赔、销售话术与异议、制度与报酬、系统与工具、市场与优惠、培训与会议。要提问请到工作台的 AI 助手；导入与调整目录由管理员负责。</p></div>
+        </section>`}
       </div>
     </div>`;
 
   const list = $('#docList');
-  const docs = data.docs || [];
-  list.innerHTML = docs.length ? docs.map((d) => `
-    <div class="doc-item">
-      <div class="file-ico">${esc((d.source_type || 'md').slice(0, 4))}</div>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:12.5px;font-weight:600;line-height:1.5">${esc(d.title)}</div>
-        <div class="tiny muted">${esc(d.chunk_count)} 段 · ${esc(fmtDateCN(d.created_at))}
-          ${(d.tags || []).length ? ' · ' + d.tags.map((t) => esc(t)).join('、') : ''}</div>
-      </div>
-      ${manage ? `<button class="btn sm ghost" data-del="${esc(d.id)}">移除</button>` : ''}
-    </div>`).join('') : '<p class="muted small">还没有资料。上传课件或讲义后即可提问。</p>';
-
-  list.querySelectorAll('[data-del]').forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm('从知识库移除这篇资料？原文文件不受影响。')) return;
-      try { await api(`/api/kb/docs/${b.dataset.del}`, { method: 'DELETE' }); toast('已移除'); pageKb(); }
-      catch (e) { toast(e.message, true); }
+  let curTag = '';
+  const renderDocs = () => {
+    const kw = ($('#kbSearch').value || '').trim().toLowerCase();
+    const shown = docs.filter((d) => {
+      if (curTag && !(d.tags || []).includes(curTag)) return false;
+      if (!kw) return true;
+      return `${d.title} ${(d.tags || []).join(' ')} ${d.source_type || ''}`.toLowerCase().includes(kw);
+    });
+    list.innerHTML = shown.length ? shown.map((d) => `
+      <div class="doc-item doc-click" data-doc="${esc(d.id)}">
+        <div class="file-ico">${esc((d.source_type || 'md').slice(0, 4))}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12.5px;font-weight:600;line-height:1.5">${esc(d.title)}</div>
+          <div class="tiny muted">${esc(d.chunk_count)} 段 · ${esc(fmtDateCN(d.created_at))}
+            ${(d.tags || []).length ? ' · ' + d.tags.map((t) => esc(t)).join('、') : ''}</div>
+        </div>
+        <span class="tiny muted">查看</span>
+      </div>`).join('') : `<p class="muted small">${kw || curTag ? '没有匹配的资料，换个关键词或标签试试。' : '还没有资料。上传课件或讲义后即可在工作台提问。'}</p>`;
+    list.querySelectorAll('[data-doc]').forEach((el) => {
+      el.onclick = () => openDocDetail(el.dataset.doc, manage);
+    });
+  };
+  renderDocs();
+  $('#kbSearch').oninput = renderDocs;
+  document.querySelectorAll('#kbFilters .kb-chip').forEach((b) => {
+    b.onclick = () => {
+      curTag = b.dataset.tag || '';
+      document.querySelectorAll('#kbFilters .kb-chip').forEach((x) => x.classList.toggle('on', x === b));
+      renderDocs();
     };
   });
 
-  document.querySelectorAll('[data-q]').forEach((b) => {
-    b.onclick = () => { $('#kbQ').value = b.dataset.q; $('#kbForm').requestSubmit(); };
-  });
-  bindChat($('#kbForm'), $('#kbQ'), $('#kbLog'));
-  const pending = sessionStorage.getItem('pendingAsk');
-  if (pending) {
-    sessionStorage.removeItem('pendingAsk');
-    $('#kbQ').value = pending;
-    $('#kbForm').requestSubmit();
+  const gapBox = $('#gapList');
+  if (gapBox) {
+    gapBox.innerHTML = gaps.length ? gaps.map((g) => `
+      <div class="gap-item">
+        <div class="gap-q">${esc(g.q)}</div>
+        <div class="tiny muted">${g.reason === 'no_hit' ? '资料里搜不到相关内容' : '相关度不足，未给结论'} · 问过 ${g.count} 次 · 最近 ${esc(fmtDateCN(g.last))}</div>
+      </div>`).join('') : '<p class="muted small">最近 90 天没有被拒答的问题。等团队问出「资料里没有」的问题时，会汇总在这里。</p>';
   }
 
   if (manage) {
@@ -693,6 +740,44 @@ async function pageKb() {
     input.onchange = () => { if (input.files[0]) uploadFile(input.files[0]); };
     $('#pasteBtn').onclick = pasteModal;
   }
+}
+
+async function openDocDetail(id, manage) {
+  try {
+    const d = await api(`/api/kb/docs/${id}`);
+    let tags = d.tags;
+    if (typeof tags === 'string') { try { tags = JSON.parse(tags || '[]'); } catch (_) { tags = []; } }
+    const chunks = d.chunks || [];
+    openModal(`
+      <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
+      <div class="modal-b">
+        <div class="doc-meta">
+          <span class="badge">${esc(d.source_type || 'md')}</span>
+          <span>${chunks.length} 段</span>
+          <span>${esc(fmtDateCN(d.created_at))}</span>
+          ${(tags || []).map((t) => `<span class="badge">${esc(t)}</span>`).join('')}
+        </div>
+        <div class="doc-chunks">
+          ${chunks.map((c, i) => `
+            <div class="doc-chunk">
+              <div class="chunk-h"><span class="n">${i + 1}</span>${esc(c.heading || '正文')}</div>
+              <div class="chunk-t">${esc(c.text)}</div>
+            </div>`).join('') || '<p class="muted small">这篇资料没有可显示的分段。</p>'}
+        </div>
+      </div>
+      <div class="modal-f">
+        ${manage ? '<button class="btn ghost" id="docDel">移除这篇资料</button>' : ''}
+        <button class="btn primary" data-close>关闭</button>
+      </div>`);
+    if (manage) {
+      const del = $('#docDel');
+      if (del) del.onclick = async () => {
+        if (!confirm('从知识库移除这篇资料？原文文件不受影响。')) return;
+        try { await api(`/api/kb/docs/${id}`, { method: 'DELETE' }); closeModal(); toast('已移除'); pageKb(); }
+        catch (e) { toast(e.message, true); }
+      };
+    }
+  } catch (e) { toast(e.message, true); }
 }
 
 const KB_MAX_BYTES = 200 * 1024 * 1024;

@@ -35,7 +35,13 @@ def ask(body: AskIn, request: Request, user: User = Depends(current_user)):
 @router.get("/docs")
 def docs(kind: str = "training", user: User = Depends(current_user)):
     require(user, "kb.read")
-    return {"docs": mod.list_documents(user.tenant_id, kind), "stats": mod.stats(user.tenant_id)}
+    manage = user.can("kb.manage")
+    return {
+        "docs": mod.list_documents(user.tenant_id, kind),
+        "stats": mod.stats(user.tenant_id),
+        "gaps": mod.gap_questions(user.tenant_id) if manage else [],
+        "can_manage": manage,
+    }
 
 
 @router.get("/docs/{doc_id}")

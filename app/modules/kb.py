@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from app import config
@@ -187,6 +188,43 @@ def archive(user: User, doc_id: str, ip: str = "") -> None:
     delete_document(doc_id)
     audit(user, "kb.archive", resource_type="document", resource_id=doc_id,
           detail={"title": row["title"]}, risk="medium", ip=ip)
+
+
+def gap_questions(tenant_id: str, *, days: int = 90, limit: int = 8) -> list[dict]:
+    """内容缺口：最近被拒答/零命中的问题按次数汇总，给管理员补资料的依据。
+
+    来源：answer() 的两种审计——检索不到任何块记 `kb.ask`（hit=0），
+    命中但低于置信度阈值记 `ai.output.refused`。同一问题（去空白、小写）合并计数。
+    """
+    since = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+    rows = q(
+        """SELECT action, detail, created_at FROM audit_log
+            WHERE tenant_id = ? AND action IN ('ai.output.refused', 'kb.ask')
+              AND created_at >= ? ORDER BY created_at DESC""",
+        (tenant_id, since),
+    )
+    agg: dict[str, dict] = {}
+    for row in rows:
+        try:
+            detail = json.loads(row.get("detail") or "{}")
+        except ValueError:
+            continue
+        question = (detail.get("q") or "").strip()
+        if not question:
+            continue
+        if row["action"] == "kb.ask" and detail.get("hit") != 0:
+            continue
+        key = " ".join(question.lower().split())
+        item = agg.setdefault(key, {
+            "q": question, "count": 0, "last": row["created_at"], "reason": "no_hit",
+        })
+        item["count"] += 1
+        if row["action"] == "ai.output.refused" and item["reason"] == "no_hit":
+            item["reason"] = "low_confidence"
+    items = sorted(agg.values(), key=lambda x: (-x["count"], x["last"]), reverse=False)
+    items.sort(key=lambda x: x["last"], reverse=True)
+    items.sort(key=lambda x: x["count"], reverse=True)
+    return items[:limit]
 
 
 def doc_detail(tenant_id: str, doc_id: str) -> dict | None:
