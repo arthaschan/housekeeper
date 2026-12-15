@@ -231,6 +231,22 @@ def _schema_without_fts(sql: str) -> str:
     return sql[:idx] if idx > 0 else sql
 
 
+def _drop_fts(c: sqlite3.Connection) -> None:
+    """关闭 FTS 时把旧库里的虚拟表、影子表与触发器一并清掉。
+
+    只删触发器不够：旧触发器会继续在 chunk 的增删上执行并引用已不存在的索引；
+    只删虚拟表也不够：TRIGGER IF NOT EXISTS 不会覆盖旧定义，留着仍会报 SQL logic error。
+    """
+    for trg in ("chunk_fts_ai", "chunk_fts_ad"):
+        c.execute(f"DROP TRIGGER IF EXISTS {trg}")
+    c.execute("DROP TABLE IF EXISTS chunk_fts")
+    for shadow in ("data", "idx", "content", "docsize", "config"):
+        try:
+            c.execute(f"DROP TABLE IF EXISTS chunk_fts_{shadow}")
+        except sqlite3.DatabaseError:
+            pass
+
+
 def init_db(force: bool = False) -> None:
     """建表（幂等）。force=True 清空重建 —— 仅测试与本地演示使用。"""
     if force and DB_PATH.exists():
@@ -244,6 +260,9 @@ def init_db(force: bool = False) -> None:
         sql = _schema_without_fts(sql)
     with conn() as c:
         c.executescript(sql)
+        if not fts_enabled():
+            _drop_fts(c)
+            c.commit()
     if fts_enabled():
         rebuild_fts()
     else:
