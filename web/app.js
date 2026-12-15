@@ -407,7 +407,7 @@ async function pageWorkbench() {
             <div class="cx-empty" id="wbEmpty">
               <div class="asst-av lg">云</div>
               <h3>${esc(d.greeting)}</h3>
-              <p>可以问我培训资料里的做法、今天的日程与待办，或者今天的情报简报。资料类回答会标出处；资料里没有的会直接说找不到。</p>
+              <p>可以问我培训资料里的做法、今天的日程与待办，或者今天的情报简报。支持简体、繁體以及粵語口語提問，會按你用嘅語言回答。资料类回答会标出处；资料里没有的会直接说找不到。</p>
               <div class="cx-sugs">
                 ${WB_SUGS.map((s) => `
                   <button type="button" class="cx-sug" data-q="${esc(s.desc)}">
@@ -421,10 +421,10 @@ async function pageWorkbench() {
           </div>
           <div class="composer-wrap">
             <form class="composer" id="wbForm">
-              <textarea id="wbQ" rows="1" placeholder="问一个客户场景，或一句讲义里的做法…"></textarea>
+              <textarea id="wbQ" rows="1" placeholder="问一个客户场景、讲义里的做法…支持简体 / 繁體 / 粵語"></textarea>
               <button class="send" type="submit" title="发送（Enter）" aria-label="发送">↑</button>
             </form>
-            <div class="composer-foot">Enter 发送 · Shift+Enter 换行　资料类回答带出处；「自动」会按问题判断是查资料、看日程还是看情报。</div>
+            <div class="composer-foot">Enter 发送 · Shift+Enter 换行　资料类回答带出处；「自动」会按问题判断是查资料、看日程还是看情报。支持简体、繁體与粵語提问。</div>
           </div>
         </div>
       </section>
@@ -612,8 +612,9 @@ function renderAnswer(r) {
   const mode = r.mode || 'kb';
   const okLabel = mode === 'intel' ? '今日简报' : (mode === 'schedule' ? '今日安排' : '已给依据');
   const hasMeta = mode === 'kb' && (r.confidence != null || r.model);
+  const langTag = r.locale === 'yue' ? '<span class="badge">粵語</span>' : (r.locale === 'zh-hant' ? '<span class="badge">繁體</span>' : '');
   return `
-    <div class="cx-ans-h"><span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : okLabel}</span></div>
+    <div class="cx-ans-h"><span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : okLabel}</span>${langTag}</div>
     <div class="md">${md(r.answer)}</div>
     ${cites ? `<div class="cites">${cites}</div>` : ''}
     ${links ? `<div class="cx-links">${links}</div>` : ''}

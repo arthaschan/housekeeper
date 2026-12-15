@@ -13,3 +13,5 @@ pypdf>=5.0
 rapidocr-onnxruntime>=1.2.3
 # 压缩包读取：zip / tar 用标准库；rar / 7z / gz / xz 等走系统 libarchive（Ubuntu、macOS 自带）
 libarchive-c>=5.0
+# 繁简转换 / 粤语查询归一：纯 Python 实现，离线可用
+opencc-python-reimplemented>=0.1.7

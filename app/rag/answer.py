@@ -16,6 +16,7 @@ from app.core.security import User, audit
 from app.db import q
 from app.llm import gateway
 from app.rag.search import dedupe, retrieve
+from app.rag.zh import detect_locale, localize
 
 #: 语料换成真实网盘后，命中分整体偏低（闲聊约 0.10，真实提问约 0.40~0.55），
 #: 阈值定在 0.38：既能挡住无关闲聊，又不会把有依据的问题一律拒掉。可用环境变量覆盖。
@@ -88,7 +89,39 @@ def _flatten(text: str) -> str:
     return "。".join(lines)
 
 
-def _extractive_answer(question: str, hits: list[dict]) -> str:
+_NO_HIT = {
+    "zh-hans": "知识库里还没有可检索的资料。先把课件或讲义导入「培训知识库」，再问一次。",
+    "zh-hant": "知識庫裡還沒有可檢索的資料。先把課件或講義匯入「培訓知識庫」，再問一次。",
+    "yue": "知識庫仲未有可以檢索嘅資料。可以先把課件或者講義匯入「培訓知識庫」，然後再問我。",
+}
+_LOW_CONF = {
+    "zh-hans": (
+        "现有资料里找不到可靠依据，这个问题先不给结论，避免误导客户。"
+        "新手可以把问题问得更具体（例如「产品名 + 想确认的步骤」），"
+        "或请队长把对应讲义补进知识库后再问。"
+    ),
+    "zh-hant": (
+        "現有資料裡找不到可靠依據，這個問題先不給結論，避免誤導客戶。"
+        "可以把問題問得更具體（例如「產品名 + 想確認的步驟」），"
+        "或請隊長把對應講義補進知識庫後再問。"
+    ),
+    "yue": (
+        "現有資料入面搵唔到可靠依據，呢條問題暫時唔俾結論，避免誤導客戶。"
+        "可以試下問得具體啲（例如「產品名 + 想確認嘅步驟」），"
+        "或者請隊長將對應講義補入知識庫之後再問。"
+    ),
+}
+_LANG_RULE = {
+    "zh-hans": "用简体中文回答，保留原文的繁体专有名词、产品名与条款编号；",
+    "zh-hant": "用户使用繁体中文提问：请用繁体中文（繁體中文）回答，用词贴近香港保险团队习惯；保留原文产品名、条款编号与讲义用词；",
+    "yue": (
+        "用户使用粤语提问：请用以繁体中文书写的自然粤语回答（可用「係、嘅、咗、唔、睇」等粤语词），"
+        "语气像香港团队同事在讲话；引用讲义原文时保留原文，专业术语不要改成内地说法；"
+    ),
+}
+
+
+def _extractive_answer(question: str, hits: list[dict], locale: str = "zh-hans") -> str:
     """本地引擎：抽取式回答。不生成新句子，只摘录 + 标注来源。
 
     这比「假装会回答」诚实：没接大模型时，用户看到的每句话都能在原文里找到。
@@ -128,9 +161,9 @@ def _extractive_answer(question: str, hits: list[dict]) -> str:
         first = _SENT_SPLIT.split(_flatten(hits[0]["text"]))
         top = [(0, s.strip(" ；。"), 1) for s in first[:2] if len(s.strip()) > 10]
     if not top:
-        return "资料里有相关章节，但这一段没有可摘录的完整句子，建议打开原文核对。"
+        return localize("资料里有相关章节，但这一段没有可摘录的完整句子，建议打开原文核对。", locale)
     body = "\n".join(f"- {s} [{i}]" for _, s, i in top)
-    return f"资料中的相关表述如下：\n{body}"
+    return localize(f"资料中的相关表述如下：\n{body}", locale)
 
 
 def answer(
@@ -143,13 +176,15 @@ def answer(
     source: str = "kb.ask",
 ) -> dict:
     t0 = time.time()
+    locale = detect_locale(question)
     spaces = _spaces(list(kinds) if kinds else None)
     space_ids = [s["id"] for s in spaces] if spaces else None
     hits = dedupe(retrieve(user, question, space_ids=space_ids, top_k=top_k))
 
     if not hits:
         res = {
-            "answer": "知识库里还没有可检索的资料。先把课件或讲义导入「培训知识库」，再问一次。",
+            "answer": _NO_HIT[locale],
+            "locale": locale,
             "citations": [],
             "confidence": 0.0,
             "refused": True,
@@ -166,11 +201,8 @@ def answer(
 
     if top_score < CONFIDENCE_FLOOR:
         res = {
-            "answer": (
-                "现有资料里找不到可靠依据，这个问题先不给结论，避免误导客户。"
-                "新手可以把问题问得更具体（例如「产品名 + 想确认的步骤」），"
-                "或请队长把对应讲义补进知识库后再问。"
-            ),
+            "answer": _LOW_CONF[locale],
+            "locale": locale,
             "citations": [
                 {
                     "index": 1,
@@ -208,7 +240,7 @@ def answer(
         "3. 资料不足时直接说「资料中没有明确说明」，不要推测、不要补常识。\n"
         "4. 不做任何收益承诺、不承诺核保与理赔结果；涉及税务、跨境资金、监管的表述，"
         "必须提示「以现行规定与正式文件为准」。\n"
-        "5. 用简体中文回答，保留原文的繁体专有名词、产品名与条款编号；"
+        f"5. {_LANG_RULE[locale]}"
         "引用里带「第 N 页」时，可在结尾提示新人回看原文核对。\n"
         "6. 资料标注「历史资料·年份」时，涉及费率、优惠、奖励、竞赛、监管口径的数字与安排"
         "不可当成现行结论，必须提醒「该出处为 YYYY 年历史资料，以现行正式文件为准」；"
@@ -221,7 +253,7 @@ def answer(
             {"role": "system", "content": system},
             {"role": "user", "content": f"【资料】\n{context}\n\n【问题】{question}"},
         ],
-        mock=lambda: _extractive_answer(question, hits),
+        mock=lambda: _extractive_answer(question, hits, locale),
         tenant_id=user.tenant_id,
         employee_id=user.id,
         source=source,
@@ -259,6 +291,7 @@ def answer(
         "citations": citations,
         "confidence": confidence,
         "refused": False,
+        "locale": locale,
         "model": res.model,
         "status": res.status,
         "cost_cny": res.cost_cny,

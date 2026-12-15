@@ -276,6 +276,36 @@ def _migrate_role_perms(c: sqlite3.Connection) -> None:
         c.commit()
 
 
+#: 检索归一版本：v1 = 文档向量与 token_len 按「繁简统一 + 粤语词书面化」重算
+_ZH_INDEX_VERSION = 1
+
+
+def _migrate_zh_index(c: sqlite3.Connection) -> None:
+    """老库升级：按新的中文规范化重新计算 chunk 向量与 token_len。
+
+    tokenize() 现在先把繁体转简体、粤语词换书面语，旧向量/旧 token_len 与新提问
+    不在同一字面空间里，不重算会导致向量相似度失效。253 段量级只需几十毫秒。
+    """
+    ver = c.execute("PRAGMA user_version").fetchone()[0]
+    if ver >= _ZH_INDEX_VERSION:
+        return
+    rows = c.execute("SELECT rowid, text, heading FROM chunk").fetchall()
+    if rows:
+        from app.rag.embed import embed_texts, to_blob, tokenize
+
+        inputs = [f"{r[2]}\n{r[1]}" if r[2] else (r[1] or "") for r in rows]
+        vecs = embed_texts(inputs)
+        c.executemany(
+            "UPDATE chunk SET embedding = ?, token_len = ? WHERE rowid = ?",
+            [
+                (to_blob(v), len(tokenize(r[1] or "")), r[0])
+                for r, v in zip(rows, vecs)
+            ],
+        )
+    c.execute(f"PRAGMA user_version = {_ZH_INDEX_VERSION}")
+    c.commit()
+
+
 def init_db(force: bool = False) -> None:
     """建表（幂等）。force=True 清空重建 —— 仅测试与本地演示使用。"""
     if force and DB_PATH.exists():
@@ -290,6 +320,7 @@ def init_db(force: bool = False) -> None:
     with conn() as c:
         c.executescript(sql)
         _migrate_role_perms(c)
+        _migrate_zh_index(c)
         if not fts_enabled():
             _drop_fts(c)
             c.commit()

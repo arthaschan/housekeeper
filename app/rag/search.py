@@ -17,6 +17,7 @@ from app import config
 from app.core.security import User, doc_acl_clause
 from app.db import q
 from app.rag.embed import cosine, embed_one, from_blob, tokenize
+from app.rag.zh import normalize_for_match, to_traditional
 
 K1 = 1.5
 B = 0.75
@@ -40,24 +41,38 @@ QUERY_EXPANSION: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("怎么回应", "怎麼回應", "怎么回答", "如何回应", "客户说", "客戶說", "异议", "異議"),
      ("話術", "话术", "異議處理", "异议处理", "回應", "回应", "示範", "示范")),
     (("核保", "體檢", "体检", "既往症"), ("健康告知", "核保指引", "財務核保", "财务核保", "病歷")),
-    (("理赔", "理賠", "索赔", "索償"), ("索償文件", "索赔文件", "理賠申請", "理赔申请", "住院收據")),
+    (("理赔", "理賠", "索赔", "索償", "赔偿", "賠償", "claim"),
+     ("索償文件", "索赔文件", "理賠申請", "理赔申请", "住院收據", "理賠指引", "理赔指引")),
     (("佣金", "報酬", "报酬", "收入"), ("佣金表", "報酬及福利", "报酬及福利", "獎賞", "奖赏")),
+    (("医疗险", "醫療險", "医保", "醫保"),
+     ("醫療保險", "医疗保险", "醫療", "医疗", "住院", "手術", "手术", "保障")),
+    (("重疾险", "重疾險", "重疾", "危疾", "重大疾病"),
+     ("危疾", "重疾", "重大疾病", "嚴重疾病", "严重疾病", "危疾保障")),
+    (("储蓄险", "儲蓄險", "储蓄", "儲蓄", "教育金"),
+     ("儲蓄", "储蓄", "現金價值", "现金价值", "教育金", "部分提取")),
+    (("分红", "分紅", "红利", "紅利"), ("非保證", "非保证", "示範", "示范", "利益說明", "利益说明")),
+    (("意外险", "意外險", "意外"), ("意外保險", "意外保险", "意外保障", "傷殘", "伤残")),
+    (("寿险", "壽險", "人寿", "人壽"), ("人壽", "人寿", "身故", "保障", "受益人")),
 ]
 W_EXPAND = 0.06
 
 
 def expansion_terms(query: str) -> list[str]:
+    """口语→术语扩展；对原文与规范形各匹配一次（兼容繁体与粤语问法）。"""
+    norm = normalize_for_match(query)
     out: list[str] = []
     for keys, adds in QUERY_EXPANSION:
-        if any(k in query for k in keys):
+        if any(k in query for k in keys) or any(k in norm for k in keys):
             out.extend(adds)
-    return list(dict.fromkeys(out))
+    # 术语统一成规范形，和规范化后的文档词表对得上
+    return list(dict.fromkeys(normalize_for_match(t) for t in out if t))
 
 
 #: 问句里的高频虚词：它们几乎每篇都出现，参与打分只会抬高所有人的分数。
 STOP_BIGRAMS = {
     "怎么", "么样", "什么", "今天", "明天", "天气", "可以", "我们", "你们", "他们",
     "这个", "那个", "一下", "请问", "如何", "是否", "多少", "为什", "怎样", "帮我",
+    "没有", "是不", "不是", "有没", "需要", "时候", "么时", "怎样", "怎么",
 }
 
 
@@ -71,7 +86,7 @@ def _bm25(query_tokens: list[str], docs: list[dict]) -> list[float]:
     doc_tokens: list[list[str]] = []
     lengths: list[int] = []
     for d in docs:
-        blob = d["text"] + " " + (d.get("heading") or "")
+        blob = normalize_for_match(d["text"] + " " + (d.get("heading") or ""))
         if any(t in blob for t in query_tokens):
             toks = tokenize(blob)
             doc_tokens.append(toks)
@@ -103,17 +118,24 @@ def _bm25(query_tokens: list[str], docs: list[dict]) -> list[float]:
 
 
 #: FTS5 trigram 最少 3 个字符，中文按 3 字滑窗切片，英文按词切。
-_TERM_MAX = 48
+_TERM_MAX = 96
 _CJK_RUN = re.compile(r"[\u4e00-\u9fff]{3,}")
 _WORD = re.compile(r"[a-zA-Z0-9]{3,}")
 
 
 def _fts_terms(query: str, extra: list[str] | None = None) -> list[str]:
-    source = query + " " + " ".join(extra or [])
+    """FTS trigram 词：同时取原文、规范简体、规范繁体，简繁/粤语提问都能召回。"""
+    norm = normalize_for_match(query or "")
+    sources = [query or "", norm, to_traditional(norm)]
+    for e in extra or []:
+        sources.append(e)
+        if e:
+            sources.append(to_traditional(e))
     terms: list[str] = []
-    for seg in _CJK_RUN.findall(source):
-        terms.extend(seg[i : i + 3] for i in range(len(seg) - 2))
-    terms.extend(_WORD.findall(source.lower()))
+    for source in sources:
+        for seg in _CJK_RUN.findall(source):
+            terms.extend(seg[i : i + 3] for i in range(len(seg) - 2))
+        terms.extend(_WORD.findall(source.lower()))
     seen: set[str] = set()
     out: list[str] = []
     for t in terms:
@@ -216,8 +238,8 @@ def retrieve(
     for i, d in enumerate(docs):
         bm_abs = min(1.0, bm25[i] / BM_SCALE)
         vec_abs = min(1.0, max(0.0, vec[i]) / VEC_SCALE)
-        blob = d["text"] + " " + (d.get("heading") or "")
-        head = f"{d['title']} {d.get('heading') or ''}"
+        blob = normalize_for_match(d["text"] + " " + (d.get("heading") or ""))
+        head = normalize_for_match(f"{d['title']} {d.get('heading') or ''}")
         title_hit = 1.0 if any(t in head for t in qset if len(t) > 1) else 0.0
         #: 口语→术语的召回加成只补给「确实讲到该术语」的块，不凭空抬分
         expand_hit = 1.0 if any(t in blob for t in extra) else 0.0

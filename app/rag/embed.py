@@ -13,6 +13,7 @@ import re
 from array import array
 
 from app import config
+from app.rag.zh import normalize_for_match
 
 _CJK = re.compile(r"[\u4e00-\u9fff]+")
 _ASCII = re.compile(r"[a-zA-Z0-9]+")
@@ -22,7 +23,8 @@ def tokenize(text: str) -> list[str]:
     """中文按二元组、英文按词切分。BM25 与哈希向量共用同一套 token。"""
     if not text:
         return []
-    low = text.lower()
+    # 统一繁简 + 粤语词书面化：文档入库与提问都过同一层，字面才能对上
+    low = normalize_for_match(text).lower()
     tokens: list[str] = [m.group() for m in _ASCII.finditer(low)]
     for seg in _CJK.findall(low):
         if len(seg) == 1:

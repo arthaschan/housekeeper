@@ -11,6 +11,7 @@ from app.core.security import User
 from app.db import q, q1, scalar, today
 from app.modules import intel, kb, proposal, schedule
 from app.rag.answer import answer
+from app.rag.zh import detect_locale, localize, normalize_for_match
 from app.routers.deps import client_ip, current_user
 
 router = APIRouter(prefix="/api", tags=["workbench"])
@@ -79,41 +80,53 @@ def chat(body: ChatIn, request: Request, user: User = Depends(current_user)):
     qtext = (body.question or "").strip()
     if not qtext:
         return {"answer": "想问什么？可以直接问培训资料里的做法，也可以问今天的日程或情报。",
-                "citations": [], "refused": True, "status": "empty"}
+                "locale": "zh-hans", "citations": [], "refused": True, "status": "empty"}
+    locale = detect_locale(qtext)
     mode = _route_mode(body.mode, qtext)
     if mode == "intel":
-        return _intel_reply(user)
+        return _intel_reply(user, locale)
     if mode == "schedule":
-        return _schedule_reply(user)
+        return _schedule_reply(user, locale)
     res = answer(user, qtext, kinds=["training"], ip=client_ip(request), source="workbench.chat")
     res["mode"] = "kb"
     if res.get("refused"):
-        res["hint"] = "可以换个问法，或到「培训知识库」看看已导入的讲义目录。"
+        hint = "可以换个问法，或到「培训知识库」看看已导入的讲义目录。"
+        if locale == "yue":
+            hint = "可以試下換個問法，或者去「培訓知識庫」睇下已導入嘅講義目錄。"
+        res["hint"] = localize(hint, locale)
     return res
 
 
 def _route_mode(mode: str, qtext: str) -> str:
-    """auto 模式下按关键词分流；用户手动点技能标签时不猜。"""
+    """auto 模式下按关键词分流；用户手动点技能标签时不猜。
+
+    先用统一规范形（粤语→书面、繁→简）匹配，粤语问「今日有咩安排」也能分流。
+    """
     mode = (mode or "auto").strip().lower()
     if mode in ("kb", "intel", "schedule"):
         return mode
-    if any(k in qtext for k in ("日程", "待办", "安排", "会议", "提醒", "今天要做什么", "今天有什么要做")):
+    norm = normalize_for_match(qtext)
+    if any(k in norm for k in (
+        "日程", "待办", "安排", "会议", "提醒", "今天要做什么", "今天有什么要做",
+        "今天有什么做", "行程", "约了",
+    )):
         return "schedule"
-    if any(k in qtext for k in ("情报", "简报", "晨报", "监管", "市场动态", "新闻", "动态")):
+    if any(k in norm for k in ("情报", "简报", "晨报", "监管", "市场动态", "新闻", "动态")):
         return "intel"
     return "kb"
 
 
-def _intel_reply(user: User) -> dict:
+def _intel_reply(user: User, locale: str = "zh-hans") -> dict:
     if not user.can("intel.read"):
-        return {"answer": "当前账号没有查看情报简报的权限。", "citations": [],
-                "refused": True, "status": "forbidden", "mode": "intel"}
+        return {"answer": localize("当前账号没有查看情报简报的权限。", locale), "locale": locale,
+                "citations": [], "refused": True, "status": "forbidden", "mode": "intel"}
     brief = intel.today_brief(user)
     if not brief:
         return {
-            "answer": "今天的情报简报还没生成。可以到「金融情报」页查看或生成，稍后再来问我。",
+            "answer": localize("今天的情报简报还没生成。可以到「金融情报」页查看或生成，稍后再来问我。", locale),
+            "locale": locale,
             "citations": [], "refused": True, "status": "empty", "mode": "intel",
-            "links": [{"href": "#/intel", "label": "打开金融情报"}],
+            "links": [{"href": "#/intel", "label": localize("打开金融情报", locale)}],
         }
     body = (brief.get("content_md") or "").strip()
     lines = body.split("\n")
@@ -122,17 +135,18 @@ def _intel_reply(user: User) -> dict:
     body = "\n".join(lines).strip()
     excerpt = body[:700] + ("…" if len(body) > 700 else "")
     return {
-        "answer": f"**{brief.get('title') or '今日情报'}**\n\n{excerpt}",
+        "answer": localize(f"**{brief.get('title') or '今日情报'}**\n\n{excerpt}", locale),
+        "locale": locale,
         "citations": [],
         "refused": False,
         "status": "ok",
         "mode": "intel",
         "brief_id": brief["id"],
-        "links": [{"href": f"#/intel/{brief['id']}", "label": "查看完整简报"}],
+        "links": [{"href": f"#/intel/{brief['id']}", "label": localize("查看完整简报", locale)}],
     }
 
 
-def _schedule_reply(user: User) -> dict:
+def _schedule_reply(user: User, locale: str = "zh-hans") -> dict:
     day = today()
     start = f"{day}T00:00:00"
     end = (datetime.fromisoformat(day) + timedelta(days=1)).strftime("%Y-%m-%dT00:00:00")
@@ -163,11 +177,21 @@ def _schedule_reply(user: User) -> dict:
             lines.append(f"- ……还有 {len(tasks) - 12} 件，到日程页查看全部。")
     else:
         lines.append("- 没有未完成的待办。")
+    answer = "\n".join(lines)
+    if locale == "yue":
+        # 粤语提问：固定模板也换成口语化的繁体粤语，资料内容照常显示
+        answer = localize(answer, locale)
+        answer = answer.replace("今天沒有排日程。", "今日冇排日程。").replace(
+            "沒有未完成的待辦。", "冇未完成嘅待辦。").replace(
+            "到日程頁查看全部。", "去日程頁睇全部。")
+    else:
+        answer = localize(answer, locale)
     return {
-        "answer": "\n".join(lines),
+        "answer": answer,
+        "locale": locale,
         "citations": [],
         "refused": False,
         "status": "ok",
         "mode": "schedule",
-        "links": [{"href": "#/schedule", "label": "打开日程与待办"}],
+        "links": [{"href": "#/schedule", "label": localize("打开日程与待办", locale)}],
     }
