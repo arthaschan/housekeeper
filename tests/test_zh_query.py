@@ -72,7 +72,7 @@ def test_ui_traditional_forces_traditional_answer_for_simplified_question(client
                     json={"question": "医疗险理赔需要准备什么文件？", "mode": "kb", "locale": "zh-hant"})
     body = r.json()
     assert body["locale"] == "zh-hant"
-    assert "資料" in body["answer"]
+    assert "資料" in body["answer"] and "资料" not in body["answer"]
     # 粤语提问不受界面语种影响
     y = client.post("/api/chat", headers=h_advisor,
                     json={"question": "今日有咩安排？", "mode": "auto", "locale": "zh-hant"}).json()

@@ -16,7 +16,7 @@ from app.core.security import User, audit
 from app.db import q
 from app.llm import gateway
 from app.rag.search import dedupe, retrieve
-from app.rag.zh import detect_locale, localize
+from app.rag.zh import detect_locale, localize, to_traditional
 
 #: 语料换成真实网盘后，命中分整体偏低（闲聊约 0.10，真实提问约 0.40~0.55），
 #: 阈值定在 0.38：既能挡住无关闲聊，又不会把有依据的问题一律拒掉。可用环境变量覆盖。
@@ -287,8 +287,11 @@ def answer(
         ip=ip,
     )
 
+    # 模型偶尔忽略「用繁体作答」的指令（尤其简体提问时），这里兜底统一转繁，
+    # 避免出现「繁體标签 + 简体正文」；已是繁体时转换保持原样。
+    answer_text = to_traditional(res.text) if locale == "zh-hant" else res.text
     return {
-        "answer": res.text,
+        "answer": answer_text,
         "citations": citations,
         "confidence": confidence,
         "refused": False,
