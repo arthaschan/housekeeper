@@ -291,7 +291,7 @@ const NAV = [
 ];
 
 const TITLES = {
-  workbench: ['工作台', '今天要做什么，一眼看清'],
+  workbench: ['工作台', '左边问 AI 助手，右边看日程、待办与最近产出'],
   schedule: ['日程任务', '自己的时间自己管，全员日程由秘书与领导发布'],
   proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
   kb: ['培训知识库', '问讲义里的事，答案带出处；查不到就直说'],
@@ -364,6 +364,14 @@ function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = '
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
 /* ---------------- 工作台 ---------------- */
+// 工作台对话记在内存里：切到别的页再回来，刚才聊的内容还在。刷新页面才清空。
+let WB_CHAT = [];
+const WB_SUGS = [
+  { label: '怕锁太久', desc: '客户说怕锁太久，孩子要买房，怎么回应' },
+  { label: '分红不确定', desc: '分红以后不一定有，怎么讲' },
+  { label: '高净值首访', desc: '高净值客户第一次见面问什么' },
+];
+
 async function pageWorkbench() {
   loading('正在取今天的安排…');
   let d;
@@ -375,88 +383,85 @@ async function pageWorkbench() {
   const tasks = d.tasks || [];
 
   $('#page').innerHTML = `
-    <div class="hero">
-      <div>
-        <h2>${esc(d.greeting)}</h2>
-        <p>${esc(fmtDateCN(d.today))} · ${esc(dayLabel(d.today + 'T09:00:00'))}　今天有 ${events.length} 项日程、${st.task_open || 0} 件待办。</p>
-      </div>
-      <div class="spacer"></div>
-      <span class="badge ${llmLocal ? '' : 'ok'}"><i class="dot-live"></i>${llmLocal ? '本地引擎 · 未接大模型' : '大模型已接入'}</span>
-    </div>
+    <div class="wb2">
+      <section class="card wb-chat">
+        <div class="wb-chat-h">
+          <div class="asst-av">云</div>
+          <div>
+            <h2>AI 助手</h2>
+            <div class="sub">${esc(d.greeting)} · 今天 ${events.length} 项日程、${st.task_open || 0} 件待办</div>
+          </div>
+          <div class="spacer"></div>
+          <span class="badge ${llmLocal ? '' : 'ok'}"><i class="dot-live"></i>${llmLocal ? '本地引擎' : '大模型已接入'}</span>
+          <button type="button" class="btn sm ghost" id="wbReset" title="清空当前对话">新对话</button>
+        </div>
+        <div class="cx">
+          <div class="cx-log" id="wbLog">
+            <div class="cx-empty" id="wbEmpty">
+              <div class="asst-av lg">云</div>
+              <h3>${esc(d.greeting)}</h3>
+              <p>可以问我培训资料里的做法。比如「客户说怕锁太久怎么回应」，我会给出讲义原文的表述并标出处；找不到依据时会直接说找不到。</p>
+              <div class="cx-sugs">
+                ${WB_SUGS.map((s) => `
+                  <button type="button" class="cx-sug" data-q="${esc(s.desc)}">
+                    <b>${esc(s.label)}</b><span>${esc(s.desc)}</span>
+                  </button>`).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="composer-wrap">
+            <form class="composer" id="wbForm">
+              <textarea id="wbQ" rows="1" placeholder="问一个客户场景，或一句讲义里的做法…"></textarea>
+              <button class="send" type="submit" title="发送（Enter）" aria-label="发送">↑</button>
+            </form>
+            <div class="composer-foot">Enter 发送 · Shift+Enter 换行　回答来自培训资料并标注出处，资料里没有会直接说找不到。</div>
+          </div>
+        </div>
+      </section>
 
-    <div class="stat-row">
-      <div class="stat"><div class="k">今日日程</div><div class="v">${events.length}<small>项</small></div></div>
-      <div class="stat"><div class="k">待办</div><div class="v">${st.task_open || 0}<small>件</small></div></div>
-      <div class="stat"><div class="k">知识库条目</div><div class="v">${(st.training || {}).docs || 0}<small>篇 / ${(st.training || {}).chunks || 0} 段</small></div></div>
-      <div class="stat"><div class="k">方案</div><div class="v">${st.proposal_total || 0}<small>份</small></div></div>
-    </div>
-
-    <div class="wb-grid">
-      <div class="col" style="gap:18px">
+      <aside class="wb-side">
         <section class="card">
           <div class="card-h">
-            <h2>今日日程</h2><span class="sub">${esc(fmtDateCN(d.today))}</span>
+            <h2>今日日程</h2><span class="sub">${esc(fmtDateCN(d.today))} · ${events.length} 项</span>
             <div class="spacer"></div>
-            <button class="btn sm ghost" data-go2="#/schedule">打开日程</button>
+            <button class="btn sm ghost" data-go2="#/schedule">打开</button>
           </div>
           <div class="card-b" id="wbEvents"></div>
         </section>
 
         <section class="card">
-          <div class="card-h"><h2>待办</h2><span class="sub">按优先级与截止日排序</span>
-            <div class="spacer"></div><span class="badge">${tasks.length} 件</span></div>
+          <div class="card-h"><h2>待办</h2><span class="sub">${tasks.length} 件 · 按优先级与截止日</span></div>
           <div class="card-b" id="wbTasks"></div>
         </section>
 
         <section class="card">
           <div class="card-h"><h2>最近产出</h2><span class="sub">方案与情报</span></div>
           <div class="card-b">
-            <div class="col" style="gap:10px">
+            <div class="col" style="gap:9px">
               ${(d.proposals || []).map((p) => `
-                <div class="row" style="gap:10px">
-                  <span class="badge ${p.status === 'approved' ? 'ok' : 'warn'}">${statusLabel(p.status)}</span>
-                  <a href="#/proposal/${esc(p.id)}" style="font-size:13px">${esc(p.title)}</a>
+                <div class="row" style="gap:8px">
+                  <span class="badge ${p.status === 'approved' ? 'ok' : 'warn'} flex-none">${statusLabel(p.status)}</span>
+                  <a href="#/proposal/${esc(p.id)}" class="wb-out-link">${esc(p.title)}</a>
                   <div class="spacer"></div>
-                  <span class="tiny muted">${esc(fmtDateTime(p.updated_at))}</span>
+                  <span class="tiny muted nowrap">${esc(fmtDateTime(p.updated_at))}</span>
                 </div>`).join('') || '<p class="muted small">还没有方案。到「保险方案」新建第一份草稿。</p>'}
               ${(d.briefs || []).map((b) => `
-                <div class="row" style="gap:10px">
-                  <span class="badge navy">情报</span>
-                  <a href="#/intel/${esc(b.id)}" style="font-size:13px">${esc(b.title)}</a>
+                <div class="row" style="gap:8px">
+                  <span class="badge navy flex-none">情报</span>
+                  <a href="#/intel/${esc(b.id)}" class="wb-out-link">${esc(b.title)}</a>
                   <div class="spacer"></div>
-                  <span class="tiny muted">${esc(b.brief_date)}</span>
+                  <span class="tiny muted nowrap">${esc(b.brief_date)}</span>
                 </div>`).join('')}
             </div>
           </div>
         </section>
-      </div>
-
-      <section class="card" style="position:sticky;top:92px">
-        <div class="card-h"><h2>AI 助手</h2><span class="sub">只答讲义里有的</span></div>
-        <div class="chat">
-          <div class="chat-log" id="wbLog">
-            <div class="msg ai">
-              <div class="who">助手</div>
-              可以问我培训资料里的做法。比如「客户说怕锁太久怎么回应」，我会给出讲义原文的表述并标出处；找不到依据时会直接说找不到。
-            </div>
-          </div>
-          <div class="suggest">
-            <button data-q="客户说怕锁太久，孩子要买房，怎么回应">怕锁太久</button>
-            <button data-q="分红以后不一定有，怎么讲">分红不确定</button>
-            <button data-q="高净值客户第一次见面问什么">高净值首访</button>
-          </div>
-          <form class="chat-form" id="wbForm">
-            <textarea id="wbQ" placeholder="问一个客户场景，或一句讲义里的做法…"></textarea>
-            <button class="btn primary" type="submit">发送</button>
-          </form>
-        </div>
-      </section>
+      </aside>
     </div>`;
 
   // 日程时间线
   const box = $('#wbEvents');
   if (!events.length) {
-    box.innerHTML = '<p class="muted small">今天没有安排。可以在右侧问助手，或到日程里排期。</p>';
+    box.innerHTML = '<p class="muted small">今天没有安排。可以在左边问助手，或到日程里排期。</p>';
   } else {
     box.innerHTML = `<div class="timeline">${events.map((e) => `
       <div class="tl-item">
@@ -499,33 +504,78 @@ async function pageWorkbench() {
     });
   }
 
+  // 恢复本页会话（切页回来不丢）
+  if (WB_CHAT.length) {
+    const empty = $('#wbEmpty');
+    if (empty) empty.remove();
+    $('#wbLog').insertAdjacentHTML('beforeend', WB_CHAT.map((m) => (
+      m.role === 'user' ? cxUserHtml(m.text) : cxAiHtml(m.html, m.extra)
+    )).join(''));
+    $('#wbLog').scrollTop = $('#wbLog').scrollHeight;
+  }
+
   document.querySelectorAll('[data-go2]').forEach((b) => { b.onclick = () => { location.hash = b.dataset.go2; }; });
   document.querySelectorAll('[data-q]').forEach((b) => {
     b.onclick = () => { $('#wbQ').value = b.dataset.q; $('#wbForm').requestSubmit(); };
   });
-  bindChat($('#wbForm'), $('#wbQ'), $('#wbLog'));
+  const reset = $('#wbReset');
+  if (reset) reset.onclick = () => { WB_CHAT = []; pageWorkbench(); };
+  bindChat($('#wbForm'), $('#wbQ'), $('#wbLog'), WB_CHAT);
 }
 
-function bindChat(form, input, log) {
+/* ---------------- 对话组件（工作台与知识库共用） ---------------- */
+function cxUserHtml(text) {
+  return `<div class="cx-msg user"><div class="cx-bubble">${esc(text)}</div></div>`;
+}
+function cxAiHtml(inner, extra = '') {
+  return `<div class="cx-msg ai${extra ? ' ' + extra : ''}"><div class="asst-av">云</div><div class="cx-body">${inner}</div></div>`;
+}
+
+function bindChat(form, input, log, store = null) {
+  let busy = false;
+  const autoGrow = () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(160, Math.max(24, input.scrollHeight)) + 'px';
+  };
+  input.addEventListener('input', autoGrow);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const q = input.value.trim();
-    if (!q) return;
+    if (!q || busy) return;
+    busy = true;
     input.value = '';
-    log.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(q)}</div>`);
+    autoGrow();
+    const empty = log.querySelector('.cx-empty');
+    if (empty) empty.remove();
+    log.insertAdjacentHTML('beforeend', cxUserHtml(q));
+    if (store) store.push({ role: 'user', text: q });
     const holder = document.createElement('div');
-    holder.className = 'msg ai';
-    holder.innerHTML = '<div class="who">助手</div><span class="muted">检索资料中…</span>';
+    holder.className = 'cx-msg ai';
+    holder.innerHTML = '<div class="asst-av">云</div><div class="cx-body"><span class="cx-typing"><i></i><i></i><i></i></span></div>';
     log.appendChild(holder);
     log.scrollTop = log.scrollHeight;
+    const send = form.querySelector('button[type="submit"]');
+    if (send) send.disabled = true;
     try {
       const r = await api('/api/chat', { method: 'POST', body: { question: q } });
-      holder.className = 'msg ai' + (r.refused ? ' refused' : '');
-      holder.innerHTML = renderAnswer(r);
+      const inner = renderAnswer(r);
+      const extra = r.refused ? 'refused' : '';
+      holder.className = 'cx-msg ai' + (extra ? ' ' + extra : '');
+      holder.innerHTML = `<div class="asst-av">云</div><div class="cx-body">${inner}</div>`;
+      if (store) store.push({ role: 'ai', html: inner, extra });
     } catch (e) {
-      holder.innerHTML = `<div class="who">助手</div><span style="color:var(--danger)">${esc(e.message)}</span>`;
+      holder.innerHTML = `<div class="asst-av">云</div><div class="cx-body"><span class="cx-err">${esc(e.message)}</span></div>`;
     }
+    if (send) send.disabled = false;
+    busy = false;
     log.scrollTop = log.scrollHeight;
+    input.focus();
   };
 }
 
@@ -534,12 +584,13 @@ function renderAnswer(r) {
   const cites = (r.citations || []).map((c) => `
     <div class="cite"><span class="n">[${c.index}]</span>
       <span>${esc(c.title)}${c.heading ? ' · ' + esc(c.heading) : ''}${c.historical_year ? ` <em class="hist">历史资料·${c.historical_year}（以现行文件为准）</em>` : ''}</span></div>`).join('');
+  const hasMeta = r.confidence != null || r.model;
   return `
-    <div class="who">助手 <span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : '已给依据'}</span></div>
-    <div>${md(r.answer)}</div>
+    <div class="cx-ans-h"><span class="badge ${r.refused ? 'warn' : 'ok'}">${r.refused ? '未给出结论' : '已给依据'}</span></div>
+    <div class="md">${md(r.answer)}</div>
     ${cites ? `<div class="cites">${cites}</div>` : ''}
-    <div class="conf"><span>相关度 ${conf}%</span><span class="bar"><i style="width:${Math.min(100, conf)}%"></i></span>
-      <span>${esc(r.model || '')}</span></div>`;
+    ${hasMeta ? `<div class="conf"><span>相关度 ${conf}%</span><span class="bar"><i style="width:${Math.min(100, conf)}%"></i></span>
+      <span>${esc(r.model || '')}</span></div>` : ''}`;
 }
 
 /* ---------------- 培训知识库 ---------------- */
@@ -554,23 +605,27 @@ async function pageKb() {
       <section class="card">
         <div class="card-h"><h2>问培训资料</h2><span class="sub">答案来自已导入的讲义，带出处</span>
           <div class="spacer"></div><span class="badge">${(data.stats.training || {}).docs || 0} 篇 · ${(data.stats.training || {}).chunks || 0} 段</span></div>
-        <div class="chat">
-          <div class="chat-log" id="kbLog" style="max-height:520px">
-            <div class="msg ai"><div class="who">助手</div>
-              资料按十类整理：牌照考试与入行、产品与条款、核保与签单、缴费与保单服务、理赔、
+        <div class="cx kb-chat">
+          <div class="cx-log" id="kbLog">
+            <div class="cx-msg ai">
+              <div class="asst-av">云</div>
+              <div class="cx-body">资料按十类整理：牌照考试与入行、产品与条款、核保与签单、缴费与保单服务、理赔、
               销售话术与异议、制度与报酬、系统与工具、市场与优惠、培训与会议。
-              问流程、问话术、问条款都可以；每个结论都标出处与页码，资料外的内容我会说「找不到依据」。
+              问流程、问话术、问条款都可以；每个结论都标出处与页码，资料外的内容我会说「找不到依据」。</div>
             </div>
           </div>
-          <div class="suggest">
+          <div class="cx-chips">
             <button data-q="医疗险理赔需要准备什么文件？">理赔文件</button>
             <button data-q="新人入职后 IA 账户怎么设立？">入职开户</button>
             <button data-q="客户说怕锁太久，怎么回应">资金锁太久</button>
           </div>
-          <form class="chat-form" id="kbForm">
-            <textarea id="kbQ" placeholder="例如：IIQE 卷三长期保险考试怎么复习？"></textarea>
-            <button class="btn primary" type="submit">提问</button>
-          </form>
+          <div class="composer-wrap">
+            <form class="composer" id="kbForm">
+              <textarea id="kbQ" rows="1" placeholder="例如：IIQE 卷三长期保险考试怎么复习？"></textarea>
+              <button class="send" type="submit" title="发送（Enter）" aria-label="提问">↑</button>
+            </form>
+            <div class="composer-foot">Enter 发送 · Shift+Enter 换行</div>
+          </div>
         </div>
       </section>
 
