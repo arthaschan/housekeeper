@@ -89,3 +89,23 @@ def test_models_endpoint_groups_by_provider(client, h_admin):
     assert {"deepseek", "gemini"} <= providers
     assert d["provider_labels"]["gemini"] == "Gemini"
     assert "deepseek" in d["providers"]            # 供应商级密钥状态供界面显示
+
+
+def test_old_models_are_upgraded_in_place(client):
+    """老库里的下线型号（gpt-4o-mini 等）升级时原地改写为新型号，配置不丢。"""
+    from app.db import delete, insert, now_iso, q, q1, update
+
+    luna = q1("SELECT * FROM model_config WHERE model_id = 'gpt-6-luna'")
+    assert luna is not None
+    # 把这一行改回旧型号，模拟升级前的数据库
+    update("model_config", {"id": luna["id"]}, {"model_id": "gpt-4o-mini", "name": "ChatGPT · gpt-4o-mini",
+                                                 "price_in": 1.1, "price_out": 4.4})
+    added = registry.sync_models()
+    assert "gpt-6-luna" not in added          # 原地升级，不是新增
+    rows = q("SELECT * FROM model_config WHERE id = ?", (luna["id"],))
+    assert rows and rows[0]["model_id"] == "gpt-6-luna"
+    assert rows[0]["name"] == "ChatGPT · gpt-6-luna"
+    assert rows[0]["price_in"] == 0.72
+    assert not q("SELECT id FROM model_config WHERE model_id = 'gpt-4o-mini'")
+    ids = {r["model_id"] for r in registry.list_models()}
+    assert {"gemini-4-carbon", "gemini-4-neon", "gpt-6-luna", "gpt-6.3-astra"} <= ids

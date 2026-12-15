@@ -76,7 +76,7 @@
 「管理后台 → 模型与密钥」里预置了四档：
 
 - DeepSeek：`deepseek-chat`、`deepseek-reasoner`
-- ChatGPT：`gpt-4o-mini`、`gpt-4o`
+- ChatGPT：`gpt-6-luna`、`gpt-6.3-astra`；Gemini：`gemini-4-carbon`、`gemini-4-neon`
 
 填 API Key → 点「设为默认」即可全站生效；「连通性测试」会真发一条 16 token 的请求。
 密钥**只写不读**：保存后界面只显示 `sk-t••••7890` 这样的掩码。

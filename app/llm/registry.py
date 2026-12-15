@@ -30,12 +30,12 @@ DEFAULT_MODELS = [
     },
     {
         "provider": "gemini",
-        "name": "Gemini · gemini-4-hydrogen",
-        "model_id": "gemini-4-hydrogen",
+        "name": "Gemini · gemini-4-carbon",
+        "model_id": "gemini-4-carbon",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "price_in": 10.8,      # $1.50 / 1M 输入
-        "price_out": 54.0,     # $7.50 / 1M 输出（含思考）
-        "note": "Google 高速档，长文档与英文资料理解强；成本约为 deepseek-flash 的 5 倍",
+        "price_in": 28.8,      # $4.00 / 1M 输入
+        "price_out": 144.0,    # $20.00 / 1M 输出（含思考）
+        "note": "最新旗舰推理档，多步调试与开放研究更强；思考 token 按输出计费，成本较高，按需启用",
     },
     {
         "provider": "gemini",
@@ -48,23 +48,74 @@ DEFAULT_MODELS = [
     },
     {
         "provider": "openai",
-        "name": "ChatGPT · gpt-4o-mini",
-        "model_id": "gpt-4o-mini",
+        "name": "ChatGPT · gpt-6-luna",
+        "model_id": "gpt-6-luna",
         "base_url": "https://api.openai.com/v1",
-        "price_in": 1.1,
-        "price_out": 4.4,
-        "note": "英文资料与结构化输出稳定；需可访问 OpenAI 的网络",
+        "price_in": 0.72,      # $0.10 / 1M 输入
+        "price_out": 3.6,      # $0.50 / 1M 输出
+        "note": "GPT-6 轻量档，成本最低，适合批量摘要与结构化抽取；需可访问 OpenAI 的网络",
     },
     {
         "provider": "openai",
-        "name": "ChatGPT · gpt-4o",
-        "model_id": "gpt-4o",
+        "name": "ChatGPT · gpt-6.3-astra",
+        "model_id": "gpt-6.3-astra",
         "base_url": "https://api.openai.com/v1",
-        "price_in": 18.0,
-        "price_out": 72.0,
-        "note": "长文档改写质量最好，成本较高，建议只用于终稿润色",
+        "price_in": 57.6,      # $8.00 / 1M 输入
+        "price_out": 288.0,    # $40.00 / 1M 输出
+        "note": "最新旗舰推理档，长文档改写与复杂任务质量最好；成本高，建议只用于终稿润色",
     },
 ]
+
+#: 已下线的旧型号 → 替代型号。老库升级时把这些行原地改写为新型号，
+#: 保留原有的密钥、启用状态与默认标记，界面上不再出现旧型号。
+RETIRED_MODELS = {
+    "gemini-4-hydrogen": "gemini-4-carbon",
+    "gpt-4o-mini": "gpt-6-luna",
+    "gpt-4o": "gpt-6.3-astra",
+}
+
+
+def _retire_models() -> list[str]:
+    """把库里已下线的旧型号原地升级为替代型号，返回被替换的旧型号。"""
+    from app.db import delete, update
+
+    by_id = {m["model_id"]: m for m in DEFAULT_MODELS}
+    replaced: list[str] = []
+    for old_id, new_id in RETIRED_MODELS.items():
+        new_spec = by_id.get(new_id)
+        if not new_spec:
+            continue
+        old_rows = q("SELECT * FROM model_config WHERE model_id = ?", (old_id,))
+        if not old_rows:
+            continue
+        exists_new = q1("SELECT id FROM model_config WHERE model_id = ?", (new_id,))
+        for old in old_rows:
+            if exists_new:
+                # 新行已经在了（例如先同步后升级）：若新行没密钥而旧行有，把密钥带过去
+                if old.get("api_key"):
+                    new_row = q1("SELECT * FROM model_config WHERE model_id = ?", (new_id,))
+                    if new_row and not new_row.get("api_key"):
+                        update("model_config", {"id": new_row["id"]},
+                               {"api_key": old["api_key"], "updated_at": now_iso()})
+                delete("model_config", {"id": old["id"]})
+            else:
+                update(
+                    "model_config",
+                    {"id": old["id"]},
+                    {
+                        "provider": new_spec["provider"],
+                        "name": new_spec["name"],
+                        "model_id": new_id,
+                        "base_url": new_spec["base_url"],
+                        "price_in": new_spec["price_in"],
+                        "price_out": new_spec["price_out"],
+                        "note": new_spec["note"],
+                        "updated_at": now_iso(),
+                    },
+                )
+                exists_new = old["id"]
+        replaced.append(old_id)
+    return replaced
 
 
 def sync_models() -> list[str]:
@@ -72,8 +123,10 @@ def sync_models() -> list[str]:
 
     只在库为空时 seed 是不够的：`seed_models()` 第二次启动就什么都不做，
     后来加进代码的供应商（比如 Gemini）永远不会出现在界面上。
-    这里按 model_id 比对，已有的一律不动——管理员改过的价格与密钥不能被覆盖。
+    这里先按 RETIRED_MODELS 升级已下线的旧型号，再按 model_id 比对，
+    已有的一律不动——管理员改过的价格与密钥不能被覆盖。
     """
+    _retire_models()
     have = {r["model_id"] for r in q("SELECT model_id FROM model_config")}
     added: list[str] = []
     for m in DEFAULT_MODELS:
