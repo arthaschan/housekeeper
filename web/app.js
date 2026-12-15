@@ -20,6 +20,128 @@ const esc = (s) => String(s == null ? '' : s)
 
 const can = (p) => !!S.user && (S.user.perms.includes('*') || S.user.perms.includes(p));
 
+/* ---------------- 简体 / 繁體 切换（纯前端 DOM 层，不改原始文本） ----------------
+   两个语种共用一个按钮：文本节点首次被转换前把原文存进 WeakMap，
+   切回简体时原样还原，来回切换不丢字、不串义（发/髮、后/後 等歧义可还原）。
+   新增的节点由 MutationObserver 自动补转；代码块、输入框不转。 */
+const LANG_KEY = 'ws_lang';
+let UI_LANG = localStorage.getItem(LANG_KEY) === 'zh-Hant' ? 'zh-Hant' : 'zh-Hans';
+const _zhOrigText = new WeakMap();
+const _zhConvText = new WeakMap();
+const _ZH_SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
+const _ZH_ATTRS = ['placeholder', 'title', 'aria-label'];
+
+function _zhS2T(s) {
+  return (window.ZhConv && typeof window.ZhConv.s2t === 'function') ? window.ZhConv.s2t(s) : s;
+}
+function _zhSkip(el) {
+  for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+    if (_ZH_SKIP.has(p.tagName)) return true;
+    if (p.dataset && p.dataset.noTrad !== undefined) return true;
+  }
+  return false;
+}
+function _zhTextNode(node) {
+  if (UI_LANG !== 'zh-Hant' || !node || typeof node.nodeValue !== 'string') return;
+  if (_zhConvText.get(node) === node.nodeValue) return;      // 已是本轮转换的结果
+  const parent = node.parentElement;
+  if (parent && _zhSkip(parent)) return;
+  const raw = node.nodeValue;
+  const conv = /[\u3400-\u9fff]/.test(raw) ? _zhS2T(raw) : raw;
+  _zhOrigText.set(node, raw);
+  _zhConvText.set(node, conv);
+  if (conv !== raw) node.nodeValue = conv;
+}
+function _zhAttr(el, name) {
+  if (UI_LANG !== 'zh-Hant' || !el || el.nodeType !== 1 || _ZH_SKIP.has(el.tagName)) return;
+  const cur = el.getAttribute(name);
+  if (!cur || !/[\u3400-\u9fff]/.test(cur)) return;
+  el.__zhAttrOrig = el.__zhAttrOrig || {};
+  el.__zhAttrConv = el.__zhAttrConv || {};
+  if (el.__zhAttrConv[name] === cur) return;
+  const conv = _zhS2T(cur);
+  el.__zhAttrOrig[name] = cur;
+  el.__zhAttrConv[name] = conv;
+  if (conv !== cur) el.setAttribute(name, conv);
+}
+function _zhTree(root) {
+  if (!root) return;
+  if (root.nodeType === 3) { _zhTextNode(root); return; }
+  if (root.nodeType !== 1 || _ZH_SKIP.has(root.tagName)) return;
+  _ZH_ATTRS.forEach((a) => _zhAttr(root, a));
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) _zhTextNode(w.currentNode);
+  root.querySelectorAll('*').forEach((el) => {
+    if (_ZH_SKIP.has(el.tagName)) return;
+    _ZH_ATTRS.forEach((a) => _zhAttr(el, a));
+  });
+}
+function _zhRestore(root) {
+  if (!root) return;
+  if (root.nodeType === 3) {
+    if (_zhOrigText.has(root)) {
+      const o = _zhOrigText.get(root);
+      if (root.nodeValue !== o) root.nodeValue = o;
+      _zhConvText.delete(root);
+    }
+    return;
+  }
+  if (root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const n = w.currentNode;
+    if (!_zhOrigText.has(n)) continue;
+    const o = _zhOrigText.get(n);
+    if (n.nodeValue !== o) n.nodeValue = o;
+    _zhConvText.delete(n);
+  }
+  [root, ...root.querySelectorAll('*')].forEach((el) => {
+    if (!el.__zhAttrOrig) return;
+    Object.keys(el.__zhAttrOrig).forEach((a) => {
+      if (el.getAttribute(a) !== el.__zhAttrOrig[a]) el.setAttribute(a, el.__zhAttrOrig[a]);
+    });
+    el.__zhAttrConv = {};
+  });
+}
+let _zhObserver = null;
+function _zhObserve() {
+  if (_zhObserver || typeof MutationObserver === 'undefined') return;
+  _zhObserver = new MutationObserver((muts) => {
+    if (UI_LANG !== 'zh-Hant') return;
+    for (const m of muts) {
+      if (m.type === 'characterData') _zhTextNode(m.target);
+      else if (m.type === 'attributes') _zhAttr(m.target, m.attributeName);
+      else if (m.type === 'childList') m.addedNodes.forEach((n) => _zhTree(n));
+    }
+  });
+  _zhObserver.observe(document.body, {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: _ZH_ATTRS,
+  });
+}
+function _zhSync() {
+  document.documentElement.lang = UI_LANG === 'zh-Hant' ? 'zh-Hant' : 'zh-CN';
+  document.title = UI_LANG === 'zh-Hant' ? _zhS2T('云舟 AI 工作站') : '云舟 AI 工作站';
+  const btn = $('#langBtn');
+  if (!btn) return;
+  btn.textContent = UI_LANG === 'zh-Hant' ? '简体' : '繁體';
+  btn.title = UI_LANG === 'zh-Hant' ? '切换为简体中文' : '切换为繁体中文';
+}
+function setUiLang(lang) {
+  UI_LANG = lang === 'zh-Hant' ? 'zh-Hant' : 'zh-Hans';
+  localStorage.setItem(LANG_KEY, UI_LANG);
+  if (UI_LANG === 'zh-Hant') _zhTree(document.body);
+  else _zhRestore(document.body);
+  _zhSync();
+}
+function initLang() {
+  _zhObserve();
+  const btn = $('#langBtn');
+  if (btn) btn.onclick = () => setUiLang(UI_LANG === 'zh-Hant' ? 'zh-Hans' : 'zh-Hant');
+  _zhSync();
+  if (UI_LANG === 'zh-Hant') _zhTree(document.body);
+}
+
 /* ---------------- HTTP ---------------- */
 async function api(path, { method = 'GET', body, raw } = {}) {
   const headers = {};
@@ -585,7 +707,7 @@ function bindChat(form, input, log, store = null, opts = {}) {
     const send = form.querySelector('button[type="submit"]');
     if (send) send.disabled = true;
     try {
-      const body = { question: q };
+      const body = { question: q, locale: UI_LANG === 'zh-Hant' ? 'zh-hant' : 'zh-hans' };
       if (opts.mode) body.mode = opts.mode();
       const r = await api('/api/chat', { method: 'POST', body });
       const inner = renderAnswer(r);
@@ -1868,6 +1990,7 @@ async function init() {
     localStorage.setItem('ws_token', urlToken);
   }
   await loadMeta();
+  initLang();
   $('#loginBtn').onclick = login;
   $('#password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
   $('#logoutBtn').onclick = logout;

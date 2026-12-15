@@ -73,21 +73,29 @@ def _greeting(user: User) -> str:
 class ChatIn(BaseModel):
     question: str
     mode: str = "auto"
+    locale: str = ""      # 界面语种：zh-hant 时即使提问是简体也用繁体作答
 
 
 @router.post("/chat")
 def chat(body: ChatIn, request: Request, user: User = Depends(current_user)):
     qtext = (body.question or "").strip()
+    want_hant = (body.locale or "").strip().lower() in ("zh-hant", "zh-hant-tw", "zh-tw")
     if not qtext:
-        return {"answer": "想问什么？可以直接问培训资料里的做法，也可以问今天的日程或情报。",
-                "locale": "zh-hans", "citations": [], "refused": True, "status": "empty"}
+        msg = localize("想问什么？可以直接问培训资料里的做法，也可以问今天的日程或情报。",
+                       "zh-hant" if want_hant else "zh-hans")
+        return {"answer": msg, "locale": "zh-hant" if want_hant else "zh-hans",
+                "citations": [], "refused": True, "status": "empty"}
     locale = detect_locale(qtext)
+    # 界面切到繁體时，简体提问也按繁体作答（粤语提问保持粤语）
+    if want_hant and locale == "zh-hans":
+        locale = "zh-hant"
     mode = _route_mode(body.mode, qtext)
     if mode == "intel":
         return _intel_reply(user, locale)
     if mode == "schedule":
         return _schedule_reply(user, locale)
-    res = answer(user, qtext, kinds=["training"], ip=client_ip(request), source="workbench.chat")
+    res = answer(user, qtext, kinds=["training"], ip=client_ip(request), source="workbench.chat",
+                 locale=locale)
     res["mode"] = "kb"
     if res.get("refused"):
         hint = "可以换个问法，或到「培训知识库」看看已导入的讲义目录。"

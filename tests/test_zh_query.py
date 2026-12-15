@@ -64,3 +64,16 @@ def test_cantonese_schedule_and_intel_are_routed(client, h_advisor):
     assert i["locale"] == "yue"
     # 固定模板也按繁体输出
     assert "情报" not in i["answer"]
+
+
+def test_ui_traditional_forces_traditional_answer_for_simplified_question(client, h_advisor):
+    """界面切到繁體后，简体提问也按繁体作答；不传 locale 时维持按提问语言判定。"""
+    r = client.post("/api/chat", headers=h_advisor,
+                    json={"question": "医疗险理赔需要准备什么文件？", "mode": "kb", "locale": "zh-hant"})
+    body = r.json()
+    assert body["locale"] == "zh-hant"
+    assert "資料" in body["answer"]
+    # 粤语提问不受界面语种影响
+    y = client.post("/api/chat", headers=h_advisor,
+                    json={"question": "今日有咩安排？", "mode": "auto", "locale": "zh-hant"}).json()
+    assert y["locale"] == "yue"

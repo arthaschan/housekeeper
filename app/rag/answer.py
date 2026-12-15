@@ -174,9 +174,10 @@ def answer(
     top_k: int = 6,
     ip: str = "",
     source: str = "kb.ask",
+    locale: str | None = None,
 ) -> dict:
     t0 = time.time()
-    locale = detect_locale(question)
+    locale = locale or detect_locale(question)
     spaces = _spaces(list(kinds) if kinds else None)
     space_ids = [s["id"] for s in spaces] if spaces else None
     hits = dedupe(retrieve(user, question, space_ids=space_ids, top_k=top_k))
