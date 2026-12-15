@@ -8,10 +8,20 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app import config
 from app.core.security import User, audit, redact_pii, require
 from app.db import delete, insert, new_id, now_iso, q, q1, scalar
 from app.modules.loader import read_text
 from app.rag.ingest import delete_document, ingest_document
+
+#: 单文件上传上限：200MB（压缩包按上传文件体积计）
+MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+
+
+def upload_dir() -> Path:
+    d = config.CORPUS_DIR / "上传"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 def space_by_kind(tenant_id: str, kind: str) -> dict | None:
@@ -69,22 +79,37 @@ def add_text(user: User, *, title: str, text: str, tags: list[str] | None = None
     return res
 
 
-def add_file(user: User, *, filename: str, data: bytes, tags: list[str] | None = None,
+def add_file(user: User, *, filename: str, data: bytes | None = None,
+             tmp_path: Path | None = None, tags: list[str] | None = None,
              kind: str = "training", ip: str = "") -> dict:
-    """上传即入库：先落盘到 corpus/上传/，再按后缀取文。"""
+    """上传即入库：落盘到 corpus/上传/，普通文件直接取文，压缩包展开后逐个入库。"""
     require(user, "kb.manage")
-    from app import config
+    from app.modules.archive_reader import archive_suffix, is_archive
     from app.modules.loader import SUPPORTED
 
-    suffix = Path(filename).suffix.lower()
-    if suffix not in SUPPORTED:
-        raise ValueError(f"暂不支持 {suffix or '该格式'}，请上传 pdf / pptx / docx / md / txt")
+    filename = filename or "上传文件"
+    if is_archive(filename):
+        suffix = archive_suffix(filename)
+    else:
+        suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED and not is_archive(filename):
+        raise ValueError("暂不支持该格式，请上传 pdf / pptx / docx / md / txt，或 zip / rar / 7z / tar 等压缩包")
 
-    dest_dir = config.CORPUS_DIR / "上传"
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_dir = upload_dir()
     safe_name = filename.replace("/", "_").replace("\\", "_")
     path = dest_dir / safe_name
-    path.write_bytes(data)
+    if tmp_path is not None:
+        tmp_path.replace(path)
+    elif data is not None:
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise ValueError("文件超过 200MB，请拆分后再传")
+        path.write_bytes(data)
+    else:
+        raise ValueError("缺少上传文件")
+
+    if is_archive(filename):
+        return _add_archive(user, filename=filename, path=path, safe_name=safe_name,
+                            tags=tags, kind=kind, ip=ip)
 
     text = read_text(path)
     if not text.strip():
@@ -95,12 +120,63 @@ def add_file(user: User, *, filename: str, data: bytes, tags: list[str] | None =
         raise ValueError("知识空间不存在")
     res = ingest_document(
         tenant_id=user.tenant_id, space_id=sp["id"], title=Path(filename).stem,
-        content=text, source_type=suffix.lstrip("."), source_uri=str(path),
-        tags=tags or [], uploaded_by=user.id,
+        content=text, source_type=Path(filename).suffix.lower().lstrip("."),
+        source_uri=str(path), tags=tags or [], uploaded_by=user.id,
     )
     audit(user, "kb.upload", resource_type="document", resource_id=res["doc_id"],
           detail={"file": filename, "chunks": res["chunks"], "deduped": res["deduped"]}, ip=ip)
     return res
+
+
+def _add_archive(user: User, *, filename: str, path: Path, safe_name: str,
+                 tags: list[str] | None = None, kind: str = "training", ip: str = "") -> dict:
+    """压缩包：展开到 corpus/上传/<包名>/，其中每个支持的文档各入库一篇。"""
+    from app.modules.archive_reader import archive_stem, extract_archive
+    from app.modules.loader import SUPPORTED
+
+    sp = space_by_kind(user.tenant_id, kind)
+    if not sp:
+        raise ValueError("知识空间不存在")
+    extract_dir = upload_dir() / archive_stem(safe_name)
+    extracted, skipped, skipped_total = extract_archive(path, extract_dir, supported=SUPPORTED)
+    if not extracted and not skipped:
+        raise ValueError("压缩包里没有可导入的文件（支持 pdf / pptx / docx / md / txt）")
+
+    documents: list[dict] = []
+    for item in extracted:
+        title = Path(item.rel).stem
+        text = read_text(item.path)
+        if not text.strip():
+            skipped_total += 1
+            if len(skipped) < 80:
+                skipped.append({"name": item.rel, "reason": "没有可提取的文字（可能是扫描件）"})
+            continue
+        res = ingest_document(
+            tenant_id=user.tenant_id, space_id=sp["id"], title=title,
+            content=text, source_type=item.path.suffix.lower().lstrip("."),
+            source_uri=str(item.path), tags=tags or [], uploaded_by=user.id,
+        )
+        documents.append({
+            "doc_id": res["doc_id"], "title": title, "source_name": item.rel,
+            "chunks": res["chunks"], "deduped": res["deduped"],
+        })
+
+    ingested = sum(1 for d in documents if not d["deduped"])
+    deduped = len(documents) - ingested
+    audit(user, "kb.upload_archive", resource_type="document",
+          resource_id=documents[0]["doc_id"] if documents else "",
+          detail={"file": filename, "extracted": len(extracted), "ingested": ingested,
+                  "deduped": deduped, "skipped": skipped_total}, ip=ip)
+    return {
+        "archive": True,
+        "filename": filename,
+        "documents": documents,
+        "skipped": skipped,
+        "totals": {
+            "extracted": len(extracted), "ingested": ingested, "deduped": deduped,
+            "skipped": skipped_total, "chunks": sum(d["chunks"] for d in documents),
+        },
+    }
 
 
 def archive(user: User, doc_id: str, ip: str = "") -> None:

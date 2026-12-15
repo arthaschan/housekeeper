@@ -634,9 +634,9 @@ async function pageKb() {
         <section class="card">
           <div class="card-h"><h2>导入资料</h2><span class="sub">仅管理员</span></div>
           <div class="card-b">
-            <div class="drop" id="drop">点击选择或拖入文件<br><span class="tiny muted">支持 PDF / PPTX / DOCX / MD / TXT，单文件 ≤ 40MB</span></div>
-            <input type="file" id="fileInput" hidden accept=".pdf,.pptx,.docx,.md,.txt,.markdown">
-            <div class="form-note">扫描件取不出文字时会明确报错，不会假装入库。</div>
+            <div class="drop" id="drop">点击选择或拖入文件<br><span class="tiny muted">支持 PDF / PPTX / DOCX / MD / TXT，以及 ZIP / RAR / 7Z / TAR / GZ 等压缩包；单文件 ≤ 200MB</span></div>
+            <input type="file" id="fileInput" hidden accept="${KB_ACCEPT}">
+            <div class="form-note">压缩包会展开后逐篇入库（只读取支持的文字类文件）；扫描件取不出文字时如实说明，不会假装入库。</div>
             <button class="btn sm ghost" id="pasteBtn" style="margin-top:12px">粘贴纯文本入库</button>
           </div>
         </section>` : ''}
@@ -695,19 +695,49 @@ async function pageKb() {
   }
 }
 
+const KB_MAX_BYTES = 200 * 1024 * 1024;
+const KB_ACCEPT = '.pdf,.pptx,.docx,.md,.txt,.markdown,.zip,.rar,.7z,.tar,.gz,.tgz,.bz2,.tbz2,.xz,.txz';
+const KB_HAVE = '支持 PDF / PPTX / DOCX / MD / TXT，以及 ZIP / RAR / 7Z / TAR / GZ 等压缩包；单文件 ≤ 200MB';
+
 async function uploadFile(file) {
+  if (file.size > KB_MAX_BYTES) {
+    toast(`文件 ${(file.size / 1048576).toFixed(0)}MB 超过 200MB 上限，请拆分后再传`, true);
+    return;
+  }
   const fd = new FormData();
   fd.append('file', file);
   fd.append('tags', '培训');
-  $('#drop').textContent = `正在解析 ${file.name}…`;
+  const drop = $('#drop');
+  drop.innerHTML = `正在解析 ${esc(file.name)}（${(file.size / 1048576).toFixed(1)}MB）…`;
   try {
     const r = await api('/api/kb/upload', { method: 'POST', body: fd, raw: true });
-    toast(r.deduped ? '这篇资料已在库里，未重复入库' : `入库完成：${r.chunks} 段`);
-    pageKb();
+    if (r.archive) {
+      const t = r.totals || {};
+      toast(`压缩包处理完：入库 ${t.ingested || 0} 篇` + (t.deduped ? `，${t.deduped} 篇已在库` : '') + (t.skipped ? `，跳过 ${t.skipped} 个` : ''));
+      pageKb();
+      showArchiveResult(r);
+    } else {
+      toast(r.deduped ? '这篇资料已在库里，未重复入库' : `入库完成：${r.chunks} 段`);
+      pageKb();
+    }
   } catch (e) {
     toast(e.message, true);
-    $('#drop').innerHTML = '点击选择或拖入文件<br><span class="tiny muted">支持 PDF / PPTX / DOCX / MD / TXT</span>';
+    drop.innerHTML = `点击选择或拖入文件<br><span class="tiny muted">${esc(KB_HAVE)}</span>`;
   }
+}
+
+function showArchiveResult(r) {
+  const t = r.totals || {};
+  const docs = r.documents || [];
+  const skipped = r.skipped || [];
+  openModal(`
+    <div class="modal-h"><h3>压缩包导入结果</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <p class="small" style="margin-bottom:10px"><b>${esc(r.filename)}</b>：展开可读文件 ${t.extracted || 0} 个，新入库 <b>${t.ingested || 0}</b> 篇，已在库未重复 ${t.deduped || 0} 篇，跳过 ${t.skipped || 0} 个。</p>
+      ${docs.length ? `<div style="max-height:240px;overflow:auto"><table class="tbl"><thead><tr><th>文档</th><th>来源文件</th><th style="text-align:right">段落</th></tr></thead><tbody>${docs.map((d) => `<tr><td>${esc(d.title)}</td><td class="tiny muted">${esc(d.source_name || '')}</td><td style="text-align:right">${d.deduped ? '<span class="badge">已在库</span>' : esc(d.chunks)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">没有文档入库。</p>'}
+      ${skipped.length ? `<h4 style="margin:14px 0 6px;font-size:12.5px">未导入（${t.skipped || skipped.length}）</h4><div class="col" style="gap:4px;max-height:180px;overflow:auto">${skipped.map((s) => `<div class="tiny"><span class="muted">${esc(s.name)}</span> — ${esc(s.reason)}</div>`).join('')}</div>` : ''}
+    </div>
+    <div class="modal-f"><button class="btn primary" data-close>知道了</button></div>`);
 }
 
 function pasteModal() {

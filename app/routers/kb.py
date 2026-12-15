@@ -1,8 +1,11 @@
 """培训知识库：问答 + 资料管理。"""
 from __future__ import annotations
 
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from app.core.security import User, require
 from app.modules import kb as mod
@@ -53,12 +56,27 @@ def add_text(body: TextIn, request: Request, user: User = Depends(current_user))
 @router.post("/upload")
 async def upload(request: Request, file: UploadFile = File(...), tags: str = Form(""),
                  kind: str = Form("training"), user: User = Depends(current_user)):
-    data = await file.read()
-    if len(data) > 40 * 1024 * 1024:
-        raise ValueError("文件超过 40MB，请拆分后再传")
-    tag_list = [t.strip() for t in tags.split(",") if t.strip()]
-    return mod.add_file(user, filename=file.filename or "上传文件", data=data,
-                        tags=tag_list, kind=kind, ip=client_ip(request))
+    # 只有具备 kb.manage 的管理角色能导入资料（顾问、秘书已无此权限）
+    require(user, "kb.manage")
+    tmp = mod.upload_dir() / f".incoming-{uuid4().hex}"
+    total = 0
+    try:
+        with open(tmp, "wb") as f:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > mod.MAX_UPLOAD_BYTES:
+                    raise ValueError("文件超过 200MB，请拆分后再传")
+                f.write(chunk)
+        tag_list = [t.strip() for t in tags.split(",") if t.strip()]
+        return await run_in_threadpool(
+            mod.add_file, user, filename=file.filename or "上传文件", tmp_path=tmp,
+            tags=tag_list, kind=kind, ip=client_ip(request),
+        )
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 @router.delete("/docs/{doc_id}")

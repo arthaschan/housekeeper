@@ -292,7 +292,5 @@ CREATE TRIGGER IF NOT EXISTS chunk_fts_ai AFTER INSERT ON chunk BEGIN
 END;
 
 CREATE TRIGGER IF NOT EXISTS chunk_fts_ad AFTER DELETE ON chunk BEGIN
-    INSERT INTO chunk_fts(chunk_fts, rowid, text, heading, title)
-    VALUES ('delete', old.rowid, old.text, old.heading,
-            (SELECT title FROM document WHERE id = old.doc_id));
+    DELETE FROM chunk_fts WHERE rowid = old.rowid;
 END;

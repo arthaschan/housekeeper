@@ -157,11 +157,27 @@ CREATE TRIGGER IF NOT EXISTS chunk_fts_ai AFTER INSERT ON chunk BEGIN
             (SELECT title FROM document WHERE id = new.doc_id));
 END;
 CREATE TRIGGER IF NOT EXISTS chunk_fts_ad AFTER DELETE ON chunk BEGIN
-    INSERT INTO chunk_fts(chunk_fts, rowid, text, heading, title)
-    VALUES ('delete', old.rowid, old.text, old.heading,
-            (SELECT title FROM document WHERE id = old.doc_id));
+    DELETE FROM chunk_fts WHERE rowid = old.rowid;
 END;
 """
+
+#: 早期版本用 FTS5 的 'delete' 命令做删除，在 trigram 表上会报 SQL logic error，
+#: 导致「移除文档」500。老库启动时就地把这个触发器换掉。
+_FTS_DEL_TRIGGER_DDL = """
+CREATE TRIGGER IF NOT EXISTS chunk_fts_ad AFTER DELETE ON chunk BEGIN
+    DELETE FROM chunk_fts WHERE rowid = old.rowid;
+END;
+"""
+
+
+def _migrate_fts_delete_trigger(c: sqlite3.Connection) -> None:
+    row = c.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'chunk_fts_ad'"
+    ).fetchone()
+    if row and "chunk_fts(chunk_fts, rowid" in (row[0] or ""):
+        c.execute("DROP TRIGGER IF EXISTS chunk_fts_ad")
+        c.executescript(_FTS_DEL_TRIGGER_DDL)
+        c.commit()
 
 
 def rebuild_fts() -> int:
@@ -172,6 +188,7 @@ def rebuild_fts() -> int:
     """
     try:
         with conn() as c:
+            _migrate_fts_delete_trigger(c)
             cols = [r[1] for r in c.execute("PRAGMA table_info(chunk_fts)")]
             n_chunk = c.execute("SELECT COUNT(*) FROM chunk").fetchone()[0]
             n_fts = c.execute("SELECT COUNT(*) FROM chunk_fts").fetchone()[0]
