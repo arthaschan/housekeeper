@@ -1083,7 +1083,6 @@ async function pageIntel(bid) {
   if (!bid && !todayBrief) {
     $('#page').innerHTML = `
       <section class="card">
-        <div class="card-h"><h2>金融情报</h2></div>
         <div class="doc-body"><div class="empty">
           <b>正在准备今日简报…</b>
           系统正在读取官方公告与市场数据，通常需要半分钟。<br>
@@ -1104,10 +1103,6 @@ async function pageIntel(bid) {
   const histCount = items.length;
   $('#page').innerHTML = `
     <section class="card">
-      <div class="card-h">
-        <h2>金融情报</h2>
-        <div class="spacer"></div>
-      </div>
       <div class="card-b tight" id="histBox" hidden></div>
       <div class="doc-body" id="briefBody"><div class="empty">加载中…</div></div>
     </section>`;
@@ -1850,7 +1845,10 @@ function boot() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#userName').textContent = S.user.name;
-  $('#userRole').textContent = S.user.role_name + (S.user.title ? ' · ' + S.user.title : '');
+  const roleName = S.user.role_name || '';
+  const userTitle = S.user.title || '';
+  $('#userRole').textContent = (userTitle && userTitle !== roleName)
+    ? roleName + ' · ' + userTitle : roleName;
   $('#userAvatar').textContent = S.user.name.slice(0, 1);
   $('#todayChip').textContent = `${fmtDateCN(fmtDay(new Date()))} 周${WEEK[new Date().getDay()]}`;
   wireUserMenu();
