@@ -1050,6 +1050,16 @@ function mdNoTitle(src) {
   return md((src || '').replace(/^\s*#\s+.*(\n|$)/, ''));
 }
 
+// 金融情报正文：把每条信息后的「对团队意味着什么」渲染成独立解读块，与下一条拉开层次。
+function briefHtml(src) {
+  let html = mdNoTitle(src);
+  html = html.replace(
+    /<p>(?:\s*<strong>)?\s*对团队意味着什么\s*[：:]\s*(?:<\/strong>)?\s*([\s\S]*?)<\/p>/g,
+    (_, rest) => `<div class="imp"><span class="imp-tag">对团队意味着什么</span><p>${rest}</p></div>`
+  );
+  return html;
+}
+
 function downloadMd(name, text) {
   const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
@@ -1073,7 +1083,7 @@ async function pageIntel(bid) {
   if (!bid && !todayBrief) {
     $('#page').innerHTML = `
       <section class="card">
-        <div class="card-h"><h2>金融情报</h2><span class="sub">今日简报</span></div>
+        <div class="card-h"><h2>金融情报</h2></div>
         <div class="doc-body"><div class="empty">
           <b>正在准备今日简报…</b>
           系统正在读取官方公告与市场数据，通常需要半分钟。<br>
@@ -1091,18 +1101,18 @@ async function pageIntel(bid) {
 
   const current = bid || (todayBrief && todayBrief.id) || null;
 
+  const histCount = items.length;
   $('#page').innerHTML = `
     <section class="card">
       <div class="card-h">
-        <h2>金融情报</h2><span class="sub">今日简报</span>
+        <h2>金融情报</h2>
         <div class="spacer"></div>
-        ${items.length > 1 ? '<button class="btn sm ghost" id="histBtn">往期</button>' : ''}
       </div>
       <div class="card-b tight" id="histBox" hidden></div>
       <div class="doc-body" id="briefBody"><div class="empty">加载中…</div></div>
     </section>`;
 
-  if (items.length > 1) {
+  if (histCount > 1) {
     $('#histBox').innerHTML = items.map((b) => `
       <div class="brief-item ${b.id === current ? 'active' : ''}" data-brief="${esc(b.id)}">
         <b>${esc(b.brief_date)}${b.brief_date === todayStr ? ' · 今天' : ''}</b>
@@ -1113,15 +1123,8 @@ async function pageIntel(bid) {
     });
   }
 
-  const histBtn = $('#histBtn');
-  if (histBtn) histBtn.onclick = () => {
-    const box = $('#histBox');
-    box.hidden = !box.hidden;
-    histBtn.textContent = box.hidden ? '往期' : '收起';
-  };
-
   if (current) {
-    loadBrief(current);
+    loadBrief(current, histCount);
   } else {
     $('#briefBody').innerHTML = `
       <div class="empty"><b>今天的简报还没准备好</b>
@@ -1135,17 +1138,19 @@ async function pageIntel(bid) {
   }
 }
 
-async function loadBrief(bid) {
+async function loadBrief(bid, histCount) {
   const box = $('#briefBody');
   box.innerHTML = '<div class="empty">加载中…</div>';
   let b;
   try { b = await api(`/api/intel/briefs/${bid}`); } catch (e) { return errorPage(e); }
   const canReview = can('intel.review');
   const canEdit = can('intel.generate');
+  const hasHist = (histCount === undefined ? $('#histBox') !== null && $('#histBox').children.length > 0 : histCount > 1);
 
   // 正文就是正文：状态、生成方式、更新时间这些都不放在读者眼前。
   // 「导出」常驻，其余按钮只在真的能操作时出现。
   const actionBtns = [
+    hasHist ? '<button class="btn sm ghost" id="histBtn">往期</button>' : '',
     canEdit ? '<button class="btn sm ghost" id="iEdit">编辑</button>' : '',
     canReview && b.status === 'draft' ? '<button class="btn sm" id="iApprove">审核通过</button>' : '',
     canReview && b.status === 'approved' ? '<button class="btn sm primary" id="iPublish">发布给团队</button>' : '',
@@ -1154,7 +1159,15 @@ async function loadBrief(bid) {
 
   box.innerHTML = `
     <div class="doc-actions" style="margin:0 0 4px"><div class="spacer"></div>${actionBtns.join('')}</div>
-    <div id="iBody"><div class="md">${md(b.content_md)}</div></div>`;
+    <div id="iBody"><div class="md">${briefHtml(b.content_md)}</div></div>`;
+
+  const hb = $('#histBtn');
+  if (hb) hb.onclick = () => {
+    const hbox = $('#histBox');
+    if (!hbox) return;
+    hbox.hidden = !hbox.hidden;
+    hb.textContent = hbox.hidden ? '往期' : '收起';
+  };
 
   const ed = $('#iEdit');
   if (ed) ed.onclick = () => {
@@ -1163,20 +1176,20 @@ async function loadBrief(bid) {
       <div class="row" style="margin-top:10px"><button class="btn primary" id="iSave">保存草稿</button></div>`;
     $('#iSave').onclick = async () => {
       try { await api(`/api/intel/briefs/${bid}`, { method: 'PUT', body: { content: $('#iText').value } });
-        toast('已保存'); loadBrief(bid);
+        toast('已保存'); loadBrief(bid, histCount);
       } catch (e) { toast(e.message, true); }
     };
   };
   const ap = $('#iApprove');
   if (ap) ap.onclick = async () => {
     try { await api(`/api/intel/briefs/${bid}/review`, { method: 'POST', body: { publish: false } });
-      toast('已通过审核'); loadBrief(bid); pageIntelRefresh(bid);
+      toast('已通过审核'); loadBrief(bid, histCount); pageIntelRefresh(bid);
     } catch (e) { toast(e.message, true); }
   };
   const pb = $('#iPublish');
   if (pb) pb.onclick = async () => {
     try { await api(`/api/intel/briefs/${bid}/review`, { method: 'POST', body: { publish: true } });
-      toast('已发布，团队可见'); loadBrief(bid); pageIntelRefresh(bid);
+      toast('已发布，团队可见'); loadBrief(bid, histCount); pageIntelRefresh(bid);
     } catch (e) { toast(e.message, true); }
   };
   $('#iExport').onclick = () => downloadMd(b.title + '.md', b.content_md);

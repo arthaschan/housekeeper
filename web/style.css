@@ -600,6 +600,20 @@ table.tbl tr.clickable:hover td { background: #fbf9f4; }
 .md a { color: #7d5c23; text-decoration: underline; text-underline-offset: 2px; }
 .md strong { color: var(--navy); }
 
+/* 金融情报：「对团队意味着什么」解读块，与下一条信息拉开层次 */
+.md .imp {
+  margin: 10px 0 0 0; padding: 10px 14px 11px;
+  background: var(--gold-soft); border-left: 3px solid var(--gold);
+  border-radius: 0 10px 10px 0; color: var(--ink-2); font-size: 12.8px; line-height: 1.8;
+}
+.md .imp .imp-tag {
+  display: block; font-size: 11px; font-weight: 600; color: #7d5c23;
+  letter-spacing: .04em; margin-bottom: 2px;
+}
+.md .imp p { margin: 0; }
+.md .imp + p { margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--line); }
+.md h2 + p { margin-top: 12px; }
+
 /* ---------------- 弹窗 / 提示 ---------------- */
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(22, 35, 58, .42); backdrop-filter: blur(2px);
