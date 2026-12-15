@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from app.config import DB_PATH
+from app import config
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -209,10 +210,25 @@ def rebuild_fts() -> int:
             )
             c.commit()
         return scalar("SELECT COUNT(*) FROM chunk_fts", default=0)
-    except sqlite3.OperationalError as e:
-        # FTS5 不可用（极旧的 SQLite）时退回顺序扫描，不能因此起不来
+    except (sqlite3.OperationalError, sqlite3.DatabaseError) as e:
+        # FTS5 不可用（极旧的 SQLite）或索引损坏时退回顺序扫描，不能因此起不来
         print(f"[db] FTS 索引不可用，检索将退回顺序扫描：{e}")
         return 0
+
+
+def fts_enabled() -> bool:
+    """DISABLE_FTS=1 时完全不建 FTS 索引，检索直接走顺序扫描。
+
+    语料只有几百段时顺序扫描足够快；某些 SQLite 版本的 FTS5 trigram 在删除时
+    出现过索引损坏，线上可用这个开关绕开。
+    """
+    return config._env("DISABLE_FTS", "0").lower() not in ("1", "true", "yes", "on")
+
+
+def _schema_without_fts(sql: str) -> str:
+    marker = "-- ------------------------------------------------------------\n-- 检索候选层"
+    idx = sql.find(marker)
+    return sql[:idx] if idx > 0 else sql
 
 
 def init_db(force: bool = False) -> None:
@@ -224,9 +240,14 @@ def init_db(force: bool = False) -> None:
             if p.exists():
                 p.unlink()
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
+    if not fts_enabled():
+        sql = _schema_without_fts(sql)
     with conn() as c:
         c.executescript(sql)
-    rebuild_fts()
+    if fts_enabled():
+        rebuild_fts()
+    else:
+        print("[db] DISABLE_FTS 已开启：不建 FTS 索引，检索走顺序扫描")
 
 
 def is_seeded() -> bool:
