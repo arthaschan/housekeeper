@@ -14,7 +14,6 @@ PERM_CATALOG = [
     ("user.manage", "用户管理", "新建与停用账号、重置密码"),
     ("role.manage", "角色管理", "调整角色权限"),
     ("kb.read", "知识库·读", "检索与提问"),
-    ("kb.manage", "知识库·管", "上传、归档资料"),
     ("proposal.read", "方案·读", "查看方案"),
     ("proposal.generate", "方案·生成", "新建与改写方案草稿"),
     ("proposal.review", "方案·复核", "审核通过方案"),

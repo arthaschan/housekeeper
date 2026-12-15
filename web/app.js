@@ -623,7 +623,7 @@ function renderAnswer(r) {
 
 /* ---------------- 培训知识库 ---------------- */
 async function pageKb() {
-  const manage = can('kb.manage');
+  const manage = can('admin.all');
   loading('加载知识库…');
   let data;
   try { data = await api('/api/kb/docs'); } catch (e) { return errorPage(e); }

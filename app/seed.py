@@ -31,7 +31,7 @@ ROLES = [
         "code": "gm", "name": "总经理", "data_scope": "all", "builtin": 1,
         "perms": [
             "schedule.write", "schedule.create_for_others",
-            "schedule.publish", "kb.read", "kb.manage", "proposal.read",
+            "schedule.publish", "kb.read", "proposal.read",
             "proposal.generate", "proposal.review", "proposal.manage",
             "intel.read", "intel.generate", "intel.review", "audit.read",
         ],

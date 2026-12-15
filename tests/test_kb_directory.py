@@ -21,10 +21,10 @@ def test_gap_questions_aggregate_refused_and_admin_only(client, h_admin, h_advis
     assert other["can_manage"] is False
     assert other["gaps"] == []
 
-    # 总经理有 kb.manage，也能看到
+    # 总经理不是系统管理员：看不到导入区，也拿不到缺口数据
     gm = client.get("/api/kb/docs", headers=h_shenyan).json()
-    assert gm["can_manage"] is True
-    assert any(g["q"] == q for g in gm["gaps"])
+    assert gm["can_manage"] is False
+    assert gm["gaps"] == []
 
 
 def test_chat_kb_mode_still_answers_with_citations(client, h_advisor):

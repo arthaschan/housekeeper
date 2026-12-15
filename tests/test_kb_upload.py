@@ -24,9 +24,9 @@ def _zip_bytes(entries: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
-def test_only_managers_can_upload(client, h_advisor, h_secretary):
+def test_only_managers_can_upload(client, h_advisor, h_secretary, h_shenyan):
     raw = "# 测试\n不被允许的上传内容".encode()
-    for h in (h_advisor, h_secretary):
+    for h in (h_advisor, h_secretary, h_shenyan):
         r = _upload(client, h, "越权上传.md", raw)
         assert r.status_code == 403, r.text
     r = client.post("/api/kb/text", headers=h_advisor, json={"title": "x", "text": "越权文本"})

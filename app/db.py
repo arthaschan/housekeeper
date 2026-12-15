@@ -247,6 +247,35 @@ def _drop_fts(c: sqlite3.Connection) -> None:
             pass
 
 
+def _migrate_role_perms(c: sqlite3.Connection) -> None:
+    """知识库导入改为仅系统管理员：把旧角色里的 kb.manage 去掉。
+
+    权限判断已改为 require_admin，这里同步清掉种子/旧库中的残留，
+    避免角色编辑界面继续展示一个不再生效的权限。
+    """
+    try:
+        rows = c.execute("SELECT code, perms FROM role").fetchall()
+    except sqlite3.OperationalError:
+        return
+    changed = False
+    for code, raw in rows:
+        if code == "admin":
+            continue
+        try:
+            perms = json.loads(raw or "[]")
+        except ValueError:
+            continue
+        if "kb.manage" in perms:
+            clean = [p for p in perms if p != "kb.manage"]
+            c.execute(
+                "UPDATE role SET perms = ? WHERE code = ?",
+                (json.dumps(clean, ensure_ascii=False), code),
+            )
+            changed = True
+    if changed:
+        c.commit()
+
+
 def init_db(force: bool = False) -> None:
     """建表（幂等）。force=True 清空重建 —— 仅测试与本地演示使用。"""
     if force and DB_PATH.exists():
@@ -260,6 +289,7 @@ def init_db(force: bool = False) -> None:
         sql = _schema_without_fts(sql)
     with conn() as c:
         c.executescript(sql)
+        _migrate_role_perms(c)
         if not fts_enabled():
             _drop_fts(c)
             c.commit()

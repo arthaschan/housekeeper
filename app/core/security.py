@@ -257,3 +257,9 @@ class PermissionDenied(Exception):
 def require(user: User, perm: str) -> None:
     if not user.can(perm):
         raise PermissionDenied(perm)
+
+
+def require_admin(user: User) -> None:
+    """仅系统管理员（* 或 admin.all）。知识库导入等按约定只给管理员的入口用它。"""
+    if not user.is_admin:
+        raise PermissionDenied("admin.all")

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app.core.security import User, require
+from app.core.security import User, require, require_admin
 from app.modules import kb as mod
 from app.rag.answer import answer
 from app.routers.deps import client_ip, current_user
@@ -35,7 +35,7 @@ def ask(body: AskIn, request: Request, user: User = Depends(current_user)):
 @router.get("/docs")
 def docs(kind: str = "training", user: User = Depends(current_user)):
     require(user, "kb.read")
-    manage = user.can("kb.manage")
+    manage = user.is_admin
     return {
         "docs": mod.list_documents(user.tenant_id, kind),
         "stats": mod.stats(user.tenant_id),
@@ -62,8 +62,8 @@ def add_text(body: TextIn, request: Request, user: User = Depends(current_user))
 @router.post("/upload")
 async def upload(request: Request, file: UploadFile = File(...), tags: str = Form(""),
                  kind: str = Form("training"), user: User = Depends(current_user)):
-    # 只有具备 kb.manage 的管理角色能导入资料（顾问、秘书已无此权限）
-    require(user, "kb.manage")
+    # 只有系统管理员能导入资料（导入资料按产品约定只给 admin）
+    require_admin(user)
     tmp = mod.upload_dir() / f".incoming-{uuid4().hex}"
     total = 0
     try:

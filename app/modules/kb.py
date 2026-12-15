@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from app import config
-from app.core.security import User, audit, redact_pii, require
+from app.core.security import User, audit, redact_pii, require_admin
 from app.db import delete, insert, new_id, now_iso, q, q1, scalar
 from app.modules.loader import read_text
 from app.rag.ingest import delete_document, ingest_document
@@ -66,7 +66,7 @@ def stats(tenant_id: str) -> dict:
 
 def add_text(user: User, *, title: str, text: str, tags: list[str] | None = None,
              kind: str = "training", ip: str = "") -> dict:
-    require(user, "kb.manage")
+    require_admin(user)
     sp = space_by_kind(user.tenant_id, kind)
     if not sp:
         raise ValueError("知识空间不存在")
@@ -84,7 +84,7 @@ def add_file(user: User, *, filename: str, data: bytes | None = None,
              tmp_path: Path | None = None, tags: list[str] | None = None,
              kind: str = "training", ip: str = "") -> dict:
     """上传即入库：落盘到 corpus/上传/，普通文件直接取文，压缩包展开后逐个入库。"""
-    require(user, "kb.manage")
+    require_admin(user)
     from app.modules.archive_reader import archive_suffix, is_archive
     from app.modules.loader import SUPPORTED
 
@@ -181,7 +181,7 @@ def _add_archive(user: User, *, filename: str, path: Path, safe_name: str,
 
 
 def archive(user: User, doc_id: str, ip: str = "") -> None:
-    require(user, "kb.manage")
+    require_admin(user)
     row = q1("SELECT * FROM document WHERE id = ? AND tenant_id = ?", (doc_id, user.tenant_id))
     if not row:
         raise ValueError("文档不存在")
