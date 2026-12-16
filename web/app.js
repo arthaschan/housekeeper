@@ -20,6 +20,32 @@ const esc = (s) => String(s == null ? '' : s)
 
 const can = (p) => !!S.user && (S.user.perms.includes('*') || S.user.perms.includes(p));
 
+/* ---------------- 线性图标（内联 SVG，24 网格、圆头线条，离线零依赖） ---------------- */
+const _svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = {
+  chat: _svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+  calendar: _svg('<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/>'),
+  docs: _svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
+  book: _svg('<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>'),
+  trend: _svg('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
+  grid: _svg('<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>'),
+  sliders: _svg('<path d="M4 21v-6M4 11V3M12 21v-9M12 8V3M20 21v-4M20 13V3"/><path d="M1 15h6M9 8h6M17 17h6"/>'),
+  layers: _svg('<path d="M12 3 3 7.5 12 12l9-4.5z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5 12 21l9-4.5"/>'),
+  clock: _svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  done: _svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
+  check: _svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l3 3 5-6.5"/>'),
+};
+
+// 柔彩指标卡：浅彩底 + 白底图标块 + 标签 + 大数字（+ 小字说明）
+function kpi({ cls = '', icon = 'docs', label = '', value = '—', unit = '', note = '', id = '', small = false }) {
+  return `<div class="stat ${cls}"${id ? ` id="${id}"` : ''}>
+    <div class="stat-ico">${IC[icon] || ''}</div>
+    <div class="k">${esc(label)}</div>
+    <div class="v${small ? ' sm' : ''}">${value}${unit ? `<small>${esc(unit)}</small>` : ''}</div>
+    ${note ? `<div class="stat-note">${esc(note)}</div>` : ''}
+  </div>`;
+}
+
 /* ---------------- 简体 / 繁體 切换（纯前端 DOM 层，不改原始文本） ----------------
    两个语种共用一个按钮：文本节点首次被转换前把原文存进 WeakMap，
    切回简体时原样还原，来回切换不丢字、不串义（发/髮、后/後 等歧义可还原）。
@@ -398,17 +424,17 @@ function selfPasswordModal() {
 /* ---------------- 导航与路由 ---------------- */
 const NAV = [
   { group: '我的工作', items: [
-    { id: 'workbench', label: '工作台', icon: '◫' },
-    { id: 'schedule', label: '日程任务', icon: '▤', perm: 'schedule.write' },
+    { id: 'workbench', label: '工作台', icon: 'chat' },
+    { id: 'schedule', label: '日程任务', icon: 'calendar', perm: 'schedule.write' },
   ] },
   { group: '业务模块', items: [
-    { id: 'proposal', label: '保险方案', icon: '◈', perm: 'proposal.read' },
-    { id: 'kb', label: '培训知识库', icon: '❑', perm: 'kb.read' },
-    { id: 'intel', label: '金融情报', icon: '◉', perm: 'intel.read' },
+    { id: 'proposal', label: '保险方案', icon: 'docs', perm: 'proposal.read' },
+    { id: 'kb', label: '培训知识库', icon: 'book', perm: 'kb.read' },
+    { id: 'intel', label: '金融情报', icon: 'trend', perm: 'intel.read' },
   ] },
   { group: '管理', items: [
-    { id: 'admin', label: '管理后台', icon: '⚙', perm: 'admin.all' },
-    { id: 'system', label: '系统', icon: '⚒', perm: 'admin.all' },
+    { id: 'admin', label: '管理后台', icon: 'grid', perm: 'admin.all' },
+    { id: 'system', label: '系统', icon: 'sliders', perm: 'admin.all' },
   ] },
 ];
 
@@ -434,7 +460,7 @@ function renderNav(active) {
     if (!items.length) return '';
     return `<div class="nav-group">${esc(g.group)}</div>` + items.map((it) => `
       <a class="${it.id === active ? 'active' : ''}" data-go="#/${it.id}">
-        <span class="ico">${it.icon}</span><span>${esc(it.label)}</span>
+        <span class="ico">${IC[it.icon] || ''}</span><span>${esc(it.label)}</span>
       </a>`).join('');
   }).join('');
   document.querySelectorAll('[data-go]').forEach((a) => {
@@ -554,6 +580,7 @@ async function pageWorkbench() {
       <aside class="wb-side">
         <section class="card">
           <div class="card-h">
+            <span class="card-ico blue">${IC.calendar}</span>
             <h2>今日日程</h2><span class="sub">${esc(fmtDateCN(d.today))} · ${events.length} 项</span>
             <div class="spacer"></div>
             <button class="btn sm ghost" data-go2="#/schedule">打开</button>
@@ -562,12 +589,18 @@ async function pageWorkbench() {
         </section>
 
         <section class="card">
-          <div class="card-h"><h2>待办</h2><span class="sub">${tasks.length} 件 · 按优先级与截止日</span></div>
+          <div class="card-h">
+            <span class="card-ico amber">${IC.check}</span>
+            <h2>待办</h2><span class="sub">${tasks.length} 件 · 按优先级与截止日</span>
+          </div>
           <div class="card-b" id="wbTasks"></div>
         </section>
 
         <section class="card">
-          <div class="card-h"><h2>最近产出</h2><span class="sub">方案与情报</span></div>
+          <div class="card-h">
+            <span class="card-ico purple">${IC.layers}</span>
+            <h2>最近产出</h2><span class="sub">方案与情报</span>
+          </div>
           <div class="card-b">
             <div class="col" style="gap:9px">
               ${(d.proposals || []).map((p) => `
@@ -764,11 +797,11 @@ async function pageKb() {
   const tagList = Object.keys(tags).sort((a, b) => tags[b] - tags[a] || a.localeCompare(b));
 
   $('#page').innerHTML = `
-    <div class="kb-top">
-      <div class="kb-stat"><div class="k">资料</div><div class="v">${stats.docs || 0}<small>篇</small></div></div>
-      <div class="kb-stat"><div class="k">分段</div><div class="v">${stats.chunks || 0}<small>段</small></div></div>
-      <div class="kb-stat"><div class="k">格式</div><div class="v">${formats.size}<small>种</small></div></div>
-      <div class="kb-stat"><div class="k">最近更新</div><div class="v sm">${latest ? esc(fmtDateCN(latest)) : '—'}</div></div>
+    <div class="stat-row">
+      ${kpi({ cls: 'blue', icon: 'docs', label: '资料', value: stats.docs || 0, unit: '篇' })}
+      ${kpi({ cls: 'purple', icon: 'layers', label: '分段', value: stats.chunks || 0, unit: '段' })}
+      ${kpi({ cls: 'amber', icon: 'grid', label: '格式', value: formats.size, unit: '种' })}
+      ${kpi({ cls: 'green', icon: 'clock', label: '最近更新', value: latest ? esc(fmtDateCN(latest)) : '—', small: true })}
     </div>
 
     <div class="kb-grid">
@@ -1175,6 +1208,8 @@ function mdNoTitle(src) {
 // 金融情报正文：把每条信息后的「对团队意味着什么」渲染成独立解读块，与下一条拉开层次。
 function briefHtml(src) {
   let html = mdNoTitle(src);
+  // 有的稿子把正文与「对团队意味着什么」写在同一段里（中间只是换行），先按换行拆成两段
+  html = html.replace(/<br>\s*(?=(?:<strong>)?\s*对团队意味着什么)/g, '</p><p>');
   html = html.replace(
     /<p>(?:\s*<strong>)?\s*对团队意味着什么\s*[：:]\s*(?:<\/strong>)?\s*([\s\S]*?)<\/p>/g,
     (_, rest) => `<div class="imp"><span class="imp-tag">对团队意味着什么</span><p>${rest}</p></div>`
@@ -1224,6 +1259,12 @@ async function pageIntel(bid) {
 
   const histCount = items.length;
   $('#page').innerHTML = `
+    <div class="stat-row">
+      ${kpi({ cls: 'red', icon: 'trend', label: '今日简报', value: todayBrief ? '已就绪' : '准备中', small: true, note: todayStr })}
+      ${kpi({ cls: 'blue', icon: 'docs', label: '本期条目', value: '—', id: 'kpiItems' })}
+      ${kpi({ cls: 'purple', icon: 'layers', label: '本期分题', value: '—', id: 'kpiSections' })}
+      ${kpi({ cls: 'amber', icon: 'clock', label: '往期简报', value: items.length, unit: '篇' })}
+    </div>
     <section class="card">
       <div class="card-b tight" id="histBox" hidden></div>
       <div class="doc-body" id="briefBody"><div class="empty">加载中…</div></div>
@@ -1262,6 +1303,11 @@ async function loadBrief(bid, histCount) {
   try { b = await api(`/api/intel/briefs/${bid}`); } catch (e) { return errorPage(e); }
   const canReview = can('intel.review');
   const canEdit = can('intel.generate');
+  // 本期条目 / 分题：从正文里数，不额外加接口
+  const raw = b.content_md || '';
+  const kIt = $('#kpiItems'), kSec = $('#kpiSections');
+  if (kIt) kIt.querySelector('.v').innerHTML = `${(raw.match(/对团队意味着什么/g) || []).length}<small>条</small>`;
+  if (kSec) kSec.querySelector('.v').innerHTML = `${(raw.match(/^##\s+/gm) || []).length}<small>题</small>`;
   const hasHist = (histCount === undefined ? $('#histBox') !== null && $('#histBox').children.length > 0 : histCount > 1);
 
   // 正文就是正文：状态、生成方式、更新时间这些都不放在读者眼前。
@@ -1358,8 +1404,18 @@ async function pageSchedule() {
   const items = data.items || [];
   const days = Array.from({ length: 7 }, (_, i) => addDays(calBase, i));
   const todayStr = fmtDay(new Date());
+  const tlist = tasks.items || [];
+  const todayCount = items.filter((e) => (e.starts_at || '').slice(0, 10) === todayStr).length;
+  const doneCount = tlist.filter((t) => t.status === 'done').length;
+  const openCount = tlist.length - doneCount;
 
   $('#page').innerHTML = `
+    <div class="stat-row">
+      ${kpi({ cls: 'blue', icon: 'layers', label: '本周日程', value: items.length, unit: '项', note: data.can_view_all ? '可查看全部日程' : '自己的与已发布的' })}
+      ${kpi({ cls: 'red', icon: 'calendar', label: '今日日程', value: todayCount, unit: '项', note: fmtDateCN(todayStr) })}
+      ${kpi({ cls: 'amber', icon: 'check', label: '未完成待办', value: openCount, unit: '件' })}
+      ${kpi({ cls: 'green', icon: 'done', label: '已完成', value: doneCount, unit: '件' })}
+    </div>
     <div class="row wrap" style="margin-bottom:14px">
       <button class="btn sm ghost" id="prevW">← 上周</button>
       <button class="btn sm ghost" id="thisW">本周</button>
@@ -1414,7 +1470,6 @@ async function pageSchedule() {
   });
 
   const box = $('#taskBox');
-  const tlist = tasks.items || [];
   box.innerHTML = tlist.length ? `<div class="tasklist">${tlist.map((t) => `
     <div class="task ${t.status === 'done' ? 'done' : ''}">
       <div class="check" data-task="${esc(t.id)}">✓</div>
@@ -1901,7 +1956,7 @@ async function loadChannels() {
         <div style="font-size:12.5px;font-weight:600">${esc(c.source_name)}
           <span class="badge" style="margin-left:4px">T${c.tier} · ${esc(transport)}</span></div>
         ${bad
-          ? `<div class="tiny" style="color:#8a3b2a;word-break:break-all">${esc(c.last_error)}</div>`
+          ? `<div class="tiny" style="color:var(--danger);word-break:break-all">${esc(c.last_error)}</div>`
           : `<div class="tiny muted">最近成功 ${esc((c.last_ok_at || '').slice(5, 16).replace('T', ' ')) || '—'} · 累计 ${c.item_count || 0} 条</div>`}
       </div>
       <span class="badge ${bad ? 'danger' : 'ok'}">${bad ? '缺口' : '正常'}</span>
