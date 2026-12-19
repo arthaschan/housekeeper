@@ -1,17 +1,17 @@
 """日程与任务：隐私规则落在这里，而不是界面里。
 
-规则（对应业务要求）：
-1. 每个人都能看到自己的日程；
-2. 秘书、总经理、管理员可以给任何人排期，并发布「全员日程」；
-3. 其余人只能编辑自己的，能看到秘书与领导发布的日程；
-4. 能看全部 ≠ 能改全部：秘书能看到所有人的时间，但改不了别人自己建的私人事项。
+日程分两类（对应业务要求）：
+1. 共享日程：管理员在后台用 Excel 批量导入（source='import'、visibility='company'），
+   全体成员可见、只读；只有管理员能在后台维护（修改/删除/重新导入）。
+2. 个人日程：成员自己创建（source='manual'、visibility='self'），仅本人可见。
+   「仅本人可见」是硬规则：列表、详情、改、删都不会让任何人（包括管理员）看到别人的个人日程。
 
-第 4 条是刻意的：如果「可见」自动等于「可改」，隐私规则等于没有。
+任务仍按原规则：自己的与指派给自己的；秘书/领导可以派任务。
 """
 from __future__ import annotations
 
 from app.core.security import User, audit
-from app.db import delete, insert, new_id, now_iso, q, q1, update
+from app.db import delete, insert, new_id, now_iso, q, q1, tx, update
 
 CATEGORIES = ["work", "meeting", "training", "client", "personal"]
 
@@ -29,33 +29,34 @@ def can_publish(user: User) -> bool:
 
 
 def _visible_clause(user: User) -> tuple[str, list]:
-    if can_view_all(user):
-        return "e.tenant_id = ?", [user.tenant_id]
+    """共享日程（全员可见）+ 自己的个人日程；别人的个人日程任何人都看不到。"""
     return (
-        "e.tenant_id = ? AND (e.owner_id = ? OR e.visibility = 'company')",
+        "e.tenant_id = ? AND (e.visibility = 'company' OR e.owner_id = ?)",
         [user.tenant_id, user.id],
     )
 
 
 def list_events(user: User, *, start: str = "", end: str = "", scope: str = "auto") -> list[dict]:
-    """scope=mine 只看自己的；all 需要 view_all；auto 按角色给默认可见范围。"""
-    params: list = []
-    if scope == "mine":
-        where = "e.tenant_id = ? AND e.owner_id = ?"
+    """scope：auto=共享+自己的；shared=只看共享；mine=只看自己的个人日程；all=同 auto（需 view_all）。
+
+    注意：即使 scope=all 也不会返回别人的个人日程——「仅本人可见」优先于查看全部。
+    """
+    params: list
+    if scope == "shared":
+        where, params = "e.tenant_id = ? AND e.visibility = 'company'", [user.tenant_id]
+    elif scope == "mine":
+        where = "e.tenant_id = ? AND e.owner_id = ? AND e.visibility = 'self'"
         params = [user.tenant_id, user.id]
     elif scope == "all":
         if not can_view_all(user):
             raise PermissionError("无权查看全部日程")
-        where = "e.tenant_id = ?"
-        params = [user.tenant_id]
-        audit(user, "schedule.view_all", resource_type="calendar",
-              detail={"start": start, "end": end}, risk="low")
+        where, params = _visible_clause(user)
     else:
         where, params = _visible_clause(user)
 
     sql = (
         "SELECT e.*, o.name AS owner_name, c.name AS creator_name, "
-        "       (e.created_by = ?) AS is_mine "
+        "       (e.owner_id = ?) AS is_mine "
         "  FROM calendar_event e "
         "  LEFT JOIN employee o ON o.id = e.owner_id "
         "  LEFT JOIN employee c ON c.id = e.created_by "
@@ -77,12 +78,10 @@ def list_events(user: User, *, start: str = "", end: str = "", scope: str = "aut
 
 
 def _editable(user: User, row: dict) -> bool:
-    if user.can("admin.all"):
-        return True
-    if row["owner_id"] == user.id:
-        return True
-    # 代排的人可以改自己排的那条，但改不了别人自己建的
-    return row.get("created_by") == user.id and can_assign(user)
+    if row.get("visibility") == "company":
+        # 共享日程只能由管理员在后台维护
+        return user.can("admin.all")
+    return row["owner_id"] == user.id
 
 
 def _validate(starts_at: str, ends_at: str) -> None:
@@ -93,37 +92,41 @@ def _validate(starts_at: str, ends_at: str) -> None:
 
 
 def create_event(user: User, payload: dict, ip: str = "") -> dict:
+    """成员新建日程：一律为个人日程（仅本人可见）。"""
     owner_id = (payload.get("owner_id") or user.id).strip()
-    if owner_id != user.id and not can_assign(user):
-        raise PermissionError("只有秘书、总经理或管理员可以替他人排期")
+    if owner_id != user.id:
+        raise PermissionError("只能给自己创建个人日程；共享日程请由管理员在后台批量导入")
     visibility = payload.get("visibility") or "self"
-    if visibility == "company" and not can_publish(user):
-        raise PermissionError("只有秘书、总经理或管理员可以发布全员日程")
+    if visibility != "self":
+        raise PermissionError("共享日程请由管理员在后台通过 Excel 批量导入")
 
     starts_at = (payload.get("starts_at") or "").strip()
     ends_at = (payload.get("ends_at") or "").strip()
     _validate(starts_at, ends_at)
+    cat = payload.get("category") or "work"
+    if cat not in CATEGORIES:
+        cat = "work"
 
     eid = new_id("evt")
     now = now_iso()
     insert(
         "calendar_event",
         {
-            "id": eid, "tenant_id": user.tenant_id, "owner_id": owner_id,
+            "id": eid, "tenant_id": user.tenant_id, "owner_id": user.id,
             "created_by": user.id,
             "title": (payload.get("title") or "").strip() or "未命名日程",
             "starts_at": starts_at, "ends_at": ends_at,
             "all_day": 1 if payload.get("all_day") else 0,
             "location": payload.get("location") or "",
-            "category": payload.get("category") or "work",
+            "category": cat,
             "note": payload.get("note") or "",
-            "visibility": visibility, "status": "active",
+            "visibility": "self", "status": "active",
+            "source": "manual", "batch_id": "",
             "created_at": now, "updated_at": now,
         },
     )
     audit(user, "schedule.create", resource_type="calendar", resource_id=eid,
-          detail={"owner": owner_id, "title": payload.get("title"), "visibility": visibility},
-          ip=ip)
+          detail={"title": payload.get("title"), "visibility": "self"}, ip=ip)
     return get_event(user, eid)
 
 
@@ -136,9 +139,7 @@ def get_event(user: User, eid: str) -> dict:
     )
     if not row:
         raise ValueError("日程不存在")
-    visible = (
-        can_view_all(user) or row["owner_id"] == user.id or row["visibility"] == "company"
-    )
+    visible = row["owner_id"] == user.id or row["visibility"] == "company"
     if not visible:
         raise PermissionError("无权查看该日程")
     row["editable"] = _editable(user, row)
@@ -148,31 +149,33 @@ def get_event(user: User, eid: str) -> dict:
 def update_event(user: User, eid: str, payload: dict, ip: str = "") -> dict:
     row = get_event(user, eid)
     if not row["editable"]:
-        raise PermissionError("只能修改自己创建或自己名下的日程")
+        if row["visibility"] == "company":
+            raise PermissionError("共享日程只能由管理员在后台维护")
+        raise PermissionError("只能修改自己的个人日程")
 
-    owner_id = (payload.get("owner_id") or row["owner_id"]).strip()
+    shared = row["visibility"] == "company"
+    owner_id = row["owner_id"] if shared else (payload.get("owner_id") or row["owner_id"]).strip()
     if owner_id != row["owner_id"]:
-        if not can_assign(user):
-            raise PermissionError("只有秘书、总经理或管理员可以改派给他人")
-    visibility = payload.get("visibility") or row["visibility"]
-    if visibility == "company" and not can_publish(user):
-        raise PermissionError("只有秘书、总经理或管理员可以发布全员日程")
+        raise PermissionError("日程不能改派给他人；共享日程请由管理员在后台批量导入")
+    if not shared and payload.get("visibility") == "company":
+        raise PermissionError("共享日程请由管理员在后台通过 Excel 批量导入")
 
     starts_at = (payload.get("starts_at") or row["starts_at"]).strip()
     ends_at = (payload.get("ends_at") or row["ends_at"]).strip()
     _validate(starts_at, ends_at)
+    cat = payload.get("category") or row["category"]
+    if cat not in CATEGORIES:
+        cat = row["category"] if row["category"] in CATEGORIES else "work"
 
     update(
         "calendar_event", {"id": eid},
         {
-            "owner_id": owner_id,
             "title": (payload.get("title") or row["title"]).strip(),
             "starts_at": starts_at, "ends_at": ends_at,
             "all_day": 1 if payload.get("all_day", row["all_day"]) else 0,
             "location": payload.get("location", row["location"]),
-            "category": payload.get("category") or row["category"],
+            "category": cat,
             "note": payload.get("note", row["note"]),
-            "visibility": visibility,
             "status": payload.get("status") or row["status"],
             "updated_at": now_iso(),
         },
@@ -185,9 +188,110 @@ def update_event(user: User, eid: str, payload: dict, ip: str = "") -> dict:
 def delete_event(user: User, eid: str, ip: str = "") -> None:
     row = get_event(user, eid)
     if not row["editable"]:
-        raise PermissionError("只能删除自己创建或自己名下的日程")
+        if row["visibility"] == "company":
+            raise PermissionError("共享日程只能由管理员在后台维护")
+        raise PermissionError("只能删除自己的个人日程")
     delete("calendar_event", {"id": eid})
     audit(user, "schedule.delete", resource_type="calendar", resource_id=eid,
+          detail={"title": row["title"]}, risk="medium", ip=ip)
+
+
+# ---------------------------------------------------------------- 共享日程（管理员后台 Excel 导入）
+def list_shared_events(user: User) -> dict:
+    """管理后台：全部共享日程（含早期全员可见的与 Excel 导入的）。"""
+    if not user.is_admin:
+        raise PermissionError("只有系统管理员可以管理共享日程")
+    rows = q(
+        "SELECT e.*, o.name AS owner_name FROM calendar_event e "
+        " LEFT JOIN employee o ON o.id = e.owner_id "
+        " WHERE e.tenant_id = ? AND e.visibility = 'company' "
+        " ORDER BY e.starts_at DESC",
+        (user.tenant_id,),
+    )
+    batches: dict[str, dict] = {}
+    for r in rows:
+        r["editable"] = True
+        b = r.get("batch_id") or ""
+        if r.get("source") == "import" and b:
+            info = batches.setdefault(
+                b, {"batch_id": b, "count": 0, "created_at": r.get("created_at") or ""}
+            )
+            info["count"] += 1
+    return {
+        "items": rows,
+        "batches": sorted(batches.values(), key=lambda x: x["created_at"], reverse=True),
+        "total": len(rows),
+    }
+
+
+def import_shared_events(
+    user: User, parsed: dict, *, replace: bool = False, filename: str = "", ip: str = ""
+) -> dict:
+    """把解析好的行写入共享日程。replace=True 时先清空此前 Excel 导入的批次（不动个人日程）。"""
+    if not user.is_admin:
+        raise PermissionError("只有系统管理员可以导入共享日程")
+    rows = parsed.get("rows") or []
+    skipped = parsed.get("skipped") or []
+    total = parsed.get("total", len(rows) + len(skipped))
+    if not rows:
+        # 没有一行有效时不删旧数据，避免一份坏表把已有共享日程清空
+        return {"batch_id": "", "total": total, "added": 0, "replaced": 0, "skipped": skipped}
+
+    batch_id = new_id("batch")
+    now = now_iso()
+    cols = (
+        "id", "tenant_id", "owner_id", "created_by", "title", "starts_at", "ends_at",
+        "all_day", "location", "category", "note", "visibility", "status",
+        "source", "batch_id", "created_at", "updated_at",
+    )
+    values = [
+        (
+            new_id("evt"), user.tenant_id, user.id, user.id, r["title"],
+            r["starts_at"], r["ends_at"], r["all_day"], r["location"], r["category"],
+            r["note"], "company", "active", "import", batch_id, now, now,
+        )
+        for r in rows
+    ]
+    replaced = 0
+    with tx() as c:
+        if replace:
+            replaced = c.execute(
+                "DELETE FROM calendar_event WHERE tenant_id = ? AND source = 'import'",
+                (user.tenant_id,),
+            ).rowcount
+        marks = ", ".join(["?"] * len(cols))
+        c.executemany(f"INSERT INTO calendar_event ({', '.join(cols)}) VALUES ({marks})", values)
+
+    audit(
+        user, "schedule.import", resource_type="calendar", resource_id=batch_id,
+        detail={
+            "file": filename, "added": len(rows), "replaced": replaced,
+            "skipped": len(skipped), "replace": bool(replace),
+        },
+        risk="medium", ip=ip,
+    )
+    return {
+        "batch_id": batch_id,
+        "total": total,
+        "added": len(rows),
+        "replaced": replaced,
+        "skipped": skipped,
+    }
+
+
+def delete_shared_event(user: User, eid: str, ip: str = "") -> None:
+    if not user.is_admin:
+        raise PermissionError("只有系统管理员可以删除共享日程")
+    row = q1(
+        "SELECT * FROM calendar_event WHERE id = ? AND tenant_id = ?",
+        (eid, user.tenant_id),
+    )
+    if not row:
+        raise ValueError("日程不存在")
+    if row["visibility"] != "company":
+        raise PermissionError("只能删除共享日程；个人日程由本人管理")
+    delete("calendar_event", {"id": eid})
+    audit(user, "schedule.delete_shared", resource_type="calendar", resource_id=eid,
           detail={"title": row["title"]}, risk="medium", ip=ip)
 
 

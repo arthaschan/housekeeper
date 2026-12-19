@@ -123,17 +123,20 @@ def test_advisor_cannot_assign_or_publish(client, h_advisor):
     assert r2.status_code == 403
 
 
-def test_secretary_can_assign_and_advisor_sees_it(client, h_secretary, h_advisor):
+def test_secretary_cannot_create_shared_or_assign_manually(client, h_secretary, h_advisor):
+    """两类日程：共享只能后台 Excel 导入；成员手工新建只能是自己的个人日程。"""
     people = client.get("/api/schedule/events", headers=h_secretary).json()["people"]
     zy = [p for p in people if p["name"] == "周予"][0]
-    r2 = client.post("/api/schedule/events", headers=h_secretary, json={
-        "title": "秘书代排 · 周予", "owner_id": zy["id"],
+    r1 = client.post("/api/schedule/events", headers=h_secretary, json={
+        "title": "手工代排 · 越权", "owner_id": zy["id"],
         "starts_at": "2026-12-11T14:00:00", "ends_at": "2026-12-11T15:00:00",
-        "visibility": "company",
     })
-    assert r2.status_code == 200
-    mine = client.get("/api/schedule/events", headers=h_advisor).json()["items"]
-    assert any(e["title"] == "秘书代排 · 周予" for e in mine)
+    assert r1.status_code == 403
+    r2 = client.post("/api/schedule/events", headers=h_secretary, json={
+        "title": "手工发布全员 · 越权", "starts_at": "2026-12-11T14:00:00",
+        "ends_at": "2026-12-11T15:00:00", "visibility": "company",
+    })
+    assert r2.status_code == 403
 
 
 def test_advisor_cannot_edit_others_event(client, h_advisor):
@@ -144,16 +147,24 @@ def test_advisor_cannot_edit_others_event(client, h_advisor):
     }).status_code == 200
 
 
-def test_secretary_can_view_all_but_not_edit_others_own(client, h_secretary, h_advisor):
+def test_secretary_view_all_never_includes_others_personal(client, h_secretary, h_advisor):
+    """个人日程仅本人可见：即使秘书/管理员有 view_all，也看不到别人的个人日程，更不能改。"""
+    own = client.post("/api/schedule/events", headers=h_advisor, json={
+        "title": "顾问私人事项 · 仅本人可见",
+        "starts_at": "2026-12-12T09:00:00", "ends_at": "2026-12-12T10:00:00",
+    }).json()
+    assert own["visibility"] == "self" and own["source"] == "manual"
+
     all_items = client.get("/api/schedule/events?scope=all", headers=h_secretary).json()["items"]
-    assert len(all_items) >= 5
-    # 周予自己建的私人事项，秘书能看见但改不了
-    target = [e for e in all_items if e["owner_name"] == "周予" and e["visibility"] == "self"]
-    if target:
-        e = target[0]
-        assert client.put(f"/api/schedule/events/{e['id']}", headers=h_secretary, json={
-            "title": "秘书强改", "starts_at": e["starts_at"], "ends_at": e["ends_at"],
-        }).status_code == 403
+    assert all_items, "秘书应能看到共享日程"
+    assert all(e["visibility"] == "company" or e["owner_name"] == "许清" for e in all_items)
+    assert not any(e["id"] == own["id"] for e in all_items), "秘书不应看到顾问的个人日程"
+    # 直接改/删他人的个人日程一律 403
+    put = client.put(f"/api/schedule/events/{own['id']}", headers=h_secretary, json={
+        "title": "秘书强改", "starts_at": own["starts_at"], "ends_at": own["ends_at"],
+    })
+    assert put.status_code == 403
+    assert client.delete(f"/api/schedule/events/{own['id']}", headers=h_secretary).status_code == 403
 
 
 # ---------------------------------------------------------------- 情报

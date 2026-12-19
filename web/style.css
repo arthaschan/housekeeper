@@ -609,6 +609,28 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
 .ev.client { background: var(--c-orange-soft); border-left-color: var(--c-orange); }
 .ev.personal { background: var(--c-amber-soft); border-left-color: #f7c926; }
 .ev.meeting { background: var(--c-purple-soft); border-left-color: var(--c-purple); }
+/* 两类日程的视觉分区：共享=红系，个人=紫系；卡片上有「共享 / 我的」小标签 */
+.ev.shared { background: var(--red-soft); border-left-color: var(--red); }
+.ev.mine { background: var(--c-purple-soft); border-left-color: var(--c-purple); }
+.ev .ev-tag {
+  font-style: normal; font-size: 9.5px; font-weight: 600; line-height: 1.5; padding: 0 4px;
+  border-radius: 4px; margin-right: 4px; vertical-align: 1px;
+  background: #fff; color: var(--ink-2); border: 1px solid var(--line);
+}
+.ev.shared .ev-tag { color: var(--red); border-color: var(--red-line); }
+.ev.mine .ev-tag { color: var(--c-purple); border-color: #d8d6ee; }
+.fchips { display: flex; gap: 6px; flex-wrap: wrap; }
+.fchip {
+  border: 1px solid var(--line); background: #fff; color: var(--ink-2); border-radius: 999px;
+  padding: 3px 10px; font-size: 11.5px; cursor: pointer; line-height: 1.6;
+}
+.fchip:hover { border-color: var(--red-line); color: var(--red); }
+.fchip.on { background: var(--red); border-color: var(--red); color: #fff; }
+.sch-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-2); margin-bottom: 10px; }
+.sch-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.sch-legend .dot.shared { background: var(--red); }
+.sch-legend .dot.mine { background: var(--c-purple); }
+.imp-res { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px; background: #fbfcfd; }
 
 /* ---------------- 管理 ---------------- */
 .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }

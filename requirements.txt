@@ -15,3 +15,5 @@ rapidocr-onnxruntime>=1.2.3
 libarchive-c>=5.0
 # 繁简转换 / 粤语查询归一：纯 Python 实现，离线可用
 opencc-python-reimplemented>=0.1.7
+# 共享日程后台批量导入 Excel（.xlsx 读写与模板生成）
+openpyxl>=3.1

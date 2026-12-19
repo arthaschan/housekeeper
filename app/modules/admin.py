@@ -21,10 +21,10 @@ PERM_CATALOG = [
     ("intel.read", "情报·读", "查看已发布简报"),
     ("intel.generate", "情报·生成", "生成草稿、维护来源"),
     ("intel.review", "情报·审核", "审核与发布简报"),
-    ("schedule.write", "日程·写", "新建与修改自己的日程"),
-    ("schedule.view_all", "日程·全见", "查看全员日程"),
-    ("schedule.create_for_others", "日程·代排", "替他人排期与派任务"),
-    ("schedule.publish", "日程·发布", "发布全员可见日程"),
+    ("schedule.write", "日程·写", "新建与修改自己的个人日程"),
+    ("schedule.view_all", "日程·全见", "查看全部共享日程与全部任务（不含他人个人日程）"),
+    ("schedule.create_for_others", "日程·派任务", "替他人指派任务（日程共享改由后台导入）"),
+    ("schedule.publish", "日程·发布（历史）", "已停用：共享日程统一由管理员在后台 Excel 导入"),
     ("audit.read", "审计·读", "查看操作与 AI 调用记录"),
 ]
 

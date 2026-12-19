@@ -169,7 +169,7 @@ function initLang() {
 }
 
 /* ---------------- HTTP ---------------- */
-async function api(path, { method = 'GET', body, raw } = {}) {
+async function api(path, { method = 'GET', body, raw, blob } = {}) {
   const headers = {};
   if (S.token) headers['X-WS-Token'] = S.token;
   if (body && !raw) headers['Content-Type'] = 'application/json';
@@ -181,6 +181,7 @@ async function api(path, { method = 'GET', body, raw } = {}) {
     if (S.booted) { S.booted = false; showLogin(); }
     throw new Error('未登录或登录已过期');
   }
+  if (res.ok && blob) return res.blob();
   const ct = res.headers.get('content-type') || '';
   const data = ct.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
@@ -440,7 +441,7 @@ const NAV = [
 
 const TITLES = {
   workbench: ['工作台', '左边问 AI 助手，右边看日程、待办与最近产出'],
-  schedule: ['日程任务', '自己的时间自己管，全员日程由秘书与领导发布'],
+  schedule: ['日程任务', '共享日程由后台 Excel 导入、全员可见；个人日程仅本人可见'],
   proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
   kb: ['培训知识库', '资料目录、导入与内容缺口；问答请到工作台 AI 助手'],
   intel: ['金融情报', '今日简报，直接读'],
@@ -1391,6 +1392,9 @@ function addSourceModal() {
 /* ---------------- 日程任务 ---------------- */
 let calBase = weekStart();
 
+let SCH_FILTER = 'all';
+const CAT_LABEL = { work: '工作', meeting: '会议', training: '培训', client: '客户', personal: '私人' };
+
 async function pageSchedule() {
   loading('读取日程…');
   const start = fmtDay(calBase);
@@ -1405,16 +1409,21 @@ async function pageSchedule() {
   const days = Array.from({ length: 7 }, (_, i) => addDays(calBase, i));
   const todayStr = fmtDay(new Date());
   const tlist = tasks.items || [];
+  const isAdmin = can('admin.all');
+  const shared = items.filter((e) => e.visibility === 'company');
+  const mine = items.filter((e) => e.visibility !== 'company');
   const todayCount = items.filter((e) => (e.starts_at || '').slice(0, 10) === todayStr).length;
-  const doneCount = tlist.filter((t) => t.status === 'done').length;
-  const openCount = tlist.length - doneCount;
+  const openCount = tlist.filter((t) => t.status !== 'done').length;
+  const doneCount = tlist.length - openCount;
+  const shown = SCH_FILTER === 'shared' ? shared : (SCH_FILTER === 'mine' ? mine : items);
+  const chips = [['all', '全部', items.length], ['shared', '共享日程', shared.length], ['mine', '我的日程', mine.length]];
 
   $('#page').innerHTML = `
     <div class="stat-row">
-      ${kpi({ cls: 'blue', icon: 'layers', label: '本周日程', value: items.length, unit: '项', note: data.can_view_all ? '可查看全部日程' : '自己的与已发布的' })}
-      ${kpi({ cls: 'red', icon: 'calendar', label: '今日日程', value: todayCount, unit: '项', note: fmtDateCN(todayStr) })}
-      ${kpi({ cls: 'amber', icon: 'check', label: '未完成待办', value: openCount, unit: '件' })}
-      ${kpi({ cls: 'green', icon: 'done', label: '已完成', value: doneCount, unit: '件' })}
+      ${kpi({ cls: 'blue', icon: 'clock', label: '本周日程', value: items.length, unit: '项', note: `今日 ${todayCount} 项` })}
+      ${kpi({ cls: 'red', icon: 'layers', label: '共享日程', value: shared.length, unit: '项', note: '后台导入 · 全员可见' })}
+      ${kpi({ cls: 'purple', icon: 'calendar', label: '我的日程', value: mine.length, unit: '项', note: '仅本人可见' })}
+      ${kpi({ cls: 'green', icon: 'check', label: '未完成待办', value: openCount, unit: '件', note: `已完成 ${doneCount} 件` })}
     </div>
     <div class="row wrap" style="margin-bottom:14px">
       <button class="btn sm ghost" id="prevW">← 上周</button>
@@ -1423,28 +1432,35 @@ async function pageSchedule() {
       <span class="badge navy">${esc(start)} — ${esc(fmtDay(addDays(calBase, 6)))}</span>
       <div class="spacer"></div>
       <button class="btn sm" id="newTask">＋ 任务</button>
-      <button class="btn sm primary" id="newEvent">＋ 日程</button>
+      <button class="btn sm primary" id="newEvent">＋ 个人日程</button>
     </div>
 
     <section class="card" style="margin-bottom:16px">
-      <div class="card-h"><h2>本周</h2>
-        <span class="sub">${data.can_view_all ? '你可以看到全部日程' : '只显示自己的与已发布的'} · 共 ${items.length} 项</span>
+      <div class="card-h">
+        <h2>本周日程</h2>
+        <span class="sub">${esc(start)} — ${esc(fmtDay(addDays(calBase, 6)))}</span>
         <div class="spacer"></div>
-        ${data.can_assign ? '<span class="badge gold">可代排</span>' : ''}
-        ${data.can_publish ? '<span class="badge gold">可发布全员</span>' : ''}
+        <div class="fchips" id="schChips">${chips.map(([k, l, n]) => `<button class="fchip ${SCH_FILTER === k ? 'on' : ''}" data-sf="${k}">${l} ${n}</button>`).join('')}</div>
       </div>
       <div class="card-b">
+        <div class="sch-legend">
+          <span><i class="dot shared"></i>共享日程 · 全体成员可见</span>
+          <span><i class="dot mine"></i>个人日程 · 仅本人可见</span>
+          ${isAdmin ? '<div class="spacer"></div><button class="btn sm ghost" id="goImport">导入共享日程（Excel）</button>' : ''}
+        </div>
         <div class="week">${days.map((d) => {
           const ds = fmtDay(d);
-          const evs = items.filter((e) => (e.starts_at || '').slice(0, 10) === ds);
+          const evs = shown.filter((e) => (e.starts_at || '').slice(0, 10) === ds);
           return `<div class="day ${ds === todayStr ? 'today' : ''}">
             <div class="day-h"><b>周${WEEK[d.getDay()]}</b><span>${d.getMonth() + 1}/${d.getDate()}</span></div>
-            ${evs.map((e) => `
-              <div class="ev ${e.visibility === 'company' ? 'company' : (e.is_mine ? (e.category || '') : 'other')}"
-                   data-ev="${esc(e.id)}">
-                <span class="t">${esc(e.title)}</span>
-                <span class="s">${esc(fmtTime(e.starts_at))} · ${esc(e.owner_name || '')}</span>
-              </div>`).join('') || '<span class="tiny muted" style="padding:2px 4px">—</span>'}
+            ${evs.map((e) => {
+              const isShared = e.visibility === 'company';
+              const when = e.all_day ? '全天' : `${fmtTime(e.starts_at)}${fmtTime(e.ends_at) ? '–' + fmtTime(e.ends_at) : ''}`;
+              return `<div class="ev ${isShared ? 'shared' : 'mine'}" data-ev="${esc(e.id)}">
+                <span class="t"><i class="ev-tag">${isShared ? '共享' : '我的'}</i>${esc(e.title)}</span>
+                <span class="s">${esc(when)}${e.location ? ' · ' + esc(e.location) : ''}</span>
+              </div>`;
+            }).join('') || '<span class="tiny muted" style="padding:2px 4px">—</span>'}
           </div>`;
         }).join('')}</div>
       </div>
@@ -1452,7 +1468,7 @@ async function pageSchedule() {
 
     <section class="card">
       <div class="card-h"><h2>待办</h2><span class="sub">自己的与指派给自己的</span>
-        <div class="spacer"></div><span class="badge">${(tasks.items || []).length} 件</span></div>
+        <div class="spacer"></div><span class="badge">${tlist.length} 件</span></div>
       <div class="card-b" id="taskBox"></div>
     </section>`;
 
@@ -1461,6 +1477,12 @@ async function pageSchedule() {
   $('#thisW').onclick = () => { calBase = weekStart(); pageSchedule(); };
   $('#newEvent').onclick = () => eventModal(null, data);
   $('#newTask').onclick = () => taskModal(data);
+
+  document.querySelectorAll('[data-sf]').forEach((el) => {
+    el.onclick = () => { SCH_FILTER = el.dataset.sf; pageSchedule(); };
+  });
+  const goImport = $('#goImport');
+  if (goImport) goImport.onclick = () => { location.hash = '#/admin/shared'; };
 
   document.querySelectorAll('[data-ev]').forEach((el) => {
     el.onclick = () => {
@@ -1493,46 +1515,36 @@ async function pageSchedule() {
 
 function eventModal(ev, meta) {
   const isNew = !ev;
-  const canAssign = meta.can_assign;
-  const canPublish = meta.can_publish;
-  const start = ev ? ev.starts_at.slice(0, 16) : `${fmtDay(new Date())}T10:00`;
-  const end = ev ? ev.ends_at.slice(0, 16) : `${fmtDay(new Date())}T11:00`;
-  const people = meta.people || [];
-  const editable = isNew || ev.editable;
+  const isShared = !!ev && ev.visibility === 'company';
+  const editable = isNew || (ev.editable && !isShared);
+  const start = ev ? (ev.starts_at || '').slice(0, 16) : `${fmtDay(new Date())}T10:00`;
+  const end = ev ? (ev.ends_at || '').slice(0, 16) : `${fmtDay(new Date())}T11:00`;
+  const heading = isNew ? '新建个人日程' : (isShared ? '共享日程' : '个人日程');
 
   openModal(`
-    <div class="modal-h"><h3>${isNew ? '新建日程' : '日程详情'}</h3><button class="x" data-close>×</button></div>
+    <div class="modal-h"><h3>${heading}</h3><button class="x" data-close>×</button></div>
     <div class="modal-b">
-      ${!editable ? '<div class="hint" style="margin-bottom:12px">这条日程由他人创建，你只能查看。</div>' : ''}
+      ${isShared ? '<div class="hint" style="margin-bottom:12px"><b>共享日程：</b>由管理员在管理后台通过 Excel 批量导入，全体成员可见，成员只能查看。需要调整请联系管理员。</div>' : ''}
+      ${!isShared && !editable ? '<div class="hint" style="margin-bottom:12px">这条日程由他人创建，你只能查看。</div>' : ''}
       <label class="field"><span>标题</span><input id="eTitle" value="${esc(ev ? ev.title : '')}" ${editable ? '' : 'disabled'}></label>
       <div class="form-grid">
         <label class="field"><span>开始</span><input id="eStart" type="datetime-local" value="${esc(start)}" ${editable ? '' : 'disabled'}></label>
         <label class="field"><span>结束</span><input id="eEnd" type="datetime-local" value="${esc(end)}" ${editable ? '' : 'disabled'}></label>
-        <label class="field"><span>归属人</span>
-          <select id="eOwner" ${editable && canAssign ? '' : 'disabled'}>
-            ${people.map((p) => `<option value="${esc(p.id)}" ${ev && ev.owner_id === p.id ? 'selected' : ''}>${esc(p.name)}${p.title ? ' · ' + esc(p.title) : ''}</option>`).join('')}
+        <label class="field"><span>全天</span>
+          <select id="eAllDay" ${editable ? '' : 'disabled'}>
+            <option value="0" ${!ev || !ev.all_day ? 'selected' : ''}>否</option>
+            <option value="1" ${ev && ev.all_day ? 'selected' : ''}>是（全天）</option>
           </select>
-          ${!canAssign ? '<div class="form-note">只有秘书、总经理与管理员可以替他人排期</div>' : ''}
-        </label>
-        <label class="field"><span>可见范围</span>
-          <select id="eVis" ${editable && canPublish ? '' : 'disabled'}>
-            <option value="self" ${!ev || ev.visibility === 'self' ? 'selected' : ''}>仅本人</option>
-            <option value="company" ${ev && ev.visibility === 'company' ? 'selected' : ''}>全员可见（发布）</option>
-          </select>
-          ${!canPublish ? '<div class="form-note">发布全员日程需要秘书或领导权限</div>' : ''}
         </label>
         <label class="field"><span>类型</span>
           <select id="eCat" ${editable ? '' : 'disabled'}>
-            ${[['work', '工作'], ['meeting', '会议'], ['training', '培训'], ['client', '客户'], ['personal', '私人']]
-              .map(([v, l]) => `<option value="${v}" ${ev && ev.category === v ? 'selected' : ''}>${l}</option>`).join('')}
+            ${Object.entries(CAT_LABEL).map(([v, l]) => `<option value="${v}" ${ev && ev.category === v ? 'selected' : ''}>${l}</option>`).join('')}
           </select>
         </label>
-        <label class="field"><span>地点</span><input id="eLoc" value="${esc(ev ? ev.location : '')}" ${editable ? '' : 'disabled'}></label>
+        <label class="field full"><span>地点</span><input id="eLoc" value="${esc(ev ? ev.location : '')}" ${editable ? '' : 'disabled'}></label>
         <label class="field full"><span>备注</span><textarea id="eNote" ${editable ? '' : 'disabled'}>${esc(ev ? ev.note : '')}</textarea></label>
       </div>
-      <div class="hint" style="margin-top:12px">
-        <b>隐私规则：</b>同事只能看到你标记为「全员可见」的日程；秘书与领导能看到全部，但改不了你自己建的事项。
-      </div>
+      ${isNew ? '<div class="hint" style="margin-top:12px"><b>隐私说明：</b>个人日程只有你自己能看到；需要全体成员看到的共享日程，由管理员在「管理后台 → 共享日程」用 Excel 批量导入。</div>' : ''}
     </div>
     <div class="modal-f">
       ${!isNew && editable ? '<button class="btn danger" id="eDel">删除</button>' : ''}
@@ -1545,17 +1557,20 @@ function eventModal(ev, meta) {
     title: $('#eTitle').value.trim(),
     starts_at: $('#eStart').value + ':00',
     ends_at: $('#eEnd').value + ':00',
-    owner_id: $('#eOwner').value,
-    visibility: $('#eVis').value,
+    all_day: $('#eAllDay').value === '1',
     category: $('#eCat').value,
     location: $('#eLoc').value.trim(),
     note: $('#eNote').value.trim(),
   });
   $('#eSave').onclick = async () => {
+    const p = payload();
+    if (!p.title) return toast('请填写标题', true);
+    if (p.starts_at.length < 19 || p.ends_at.length < 19) return toast('请填写开始与结束时间', true);
+    if (p.ends_at <= p.starts_at) return toast('结束时间必须晚于开始时间', true);
     try {
-      if (isNew) await api('/api/schedule/events', { method: 'POST', body: payload() });
-      else await api(`/api/schedule/events/${ev.id}`, { method: 'PUT', body: payload() });
-      closeModal(); toast(isNew ? '已创建' : '已保存'); pageSchedule();
+      if (isNew) await api('/api/schedule/events', { method: 'POST', body: p });
+      else await api(`/api/schedule/events/${ev.id}`, { method: 'PUT', body: { ...p, visibility: 'self' } });
+      closeModal(); toast(isNew ? '已创建个人日程' : '已保存'); pageSchedule();
     } catch (e) { toast(e.message, true); }
   };
   const del = $('#eDel');
@@ -1605,7 +1620,9 @@ function taskModal(meta) {
 async function pageAdmin(tab = 'overview') {
   if (!can('admin.all') && !can('user.manage')) return errorPage(new Error('无权进入管理后台'));
   const tabs = [
-    ['overview', '概况'], ['users', '用户'], ['audit', '审计'],
+    ['overview', '概况'], ['users', '用户'],
+    ...(can('admin.all') ? [['shared', '共享日程']] : []),
+    ['audit', '审计'],
   ];
   $('#page').innerHTML = `
     <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -1616,9 +1633,118 @@ async function pageAdmin(tab = 'overview') {
   const body = $('#adminBody');
   try {
     if (tab === 'users') return await adminUsers(body);
+    if (tab === 'shared') return await adminShared(body);
     if (tab === 'audit') return await adminAudit(body);
     await adminOverview(body);
   } catch (e) { body.innerHTML = `<div class="empty"><b>读取失败</b>${esc(e.message)}</div>`; }
+}
+
+/* ---------------- 管理后台 · 共享日程（Excel 批量导入） ---------------- */
+let SHARED_LAST_RESULT = null;
+
+function sharedWhen(e) {
+  const d = (e.starts_at || '').slice(0, 10);
+  return `${d} ${e.all_day ? '全天' : fmtTime(e.starts_at) + '–' + fmtTime(e.ends_at)}`;
+}
+
+function sharedResultHtml(r) {
+  const skipped = r.skipped || [];
+  return `<div class="imp-res">
+    <div class="row wrap" style="gap:8px">
+      <span class="badge ok">成功导入 ${r.added} 条</span>
+      ${r.replaced ? `<span class="badge">已清空旧的导入批次 ${r.replaced} 条</span>` : ''}
+      ${skipped.length ? `<span class="badge danger">跳过 ${skipped.length} 行</span>` : ''}
+      <span class="tiny muted">文件共识别 ${(r.total || 0)} 行数据</span>
+    </div>
+    ${skipped.length ? `<table class="tbl" style="margin-top:10px"><thead><tr><th style="width:120px">Excel 行号</th><th>跳过原因</th></tr></thead><tbody>${skipped.map((s) => `<tr><td class="tiny">第 ${esc(s.row)} 行</td><td class="tiny">${esc(s.reason)}</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`;
+}
+
+async function adminShared(body) {
+  const d = await api('/api/schedule/shared');
+  const items = d.items || [];
+  const res = SHARED_LAST_RESULT;
+  body.innerHTML = `
+    <section class="card" style="margin-bottom:16px">
+      <div class="card-h"><h2>批量导入共享日程</h2><span class="sub">Excel 导入后全体成员可见（只读）；不影响成员的个人日程</span></div>
+      <div class="card-b">
+        <div class="row wrap" style="gap:14px;margin-bottom:12px">
+          <button class="btn sm ghost" id="dlTpl">下载 Excel 模板</button>
+          <label class="row" style="gap:6px;font-size:12.5px;color:var(--ink-2)"><input type="checkbox" id="impReplace"> 导入前清空此前 Excel 导入的共享日程（覆盖）</label>
+        </div>
+        <div class="drop" id="impDrop">点击选择或拖入 Excel 文件（.xlsx，≤ 5MB，单次 ≤ 2000 行）<br>
+          <span class="tiny muted">列：标题 · 开始时间 · 结束时间 · 全天 · 类型 · 地点 · 备注（第一行表头；建议先下载模板）</span></div>
+        <input type="file" id="impFile" accept=".xlsx" hidden>
+        <div id="impResult" style="margin-top:14px">${res ? sharedResultHtml(res) : ''}</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><h2>全部共享日程</h2>
+        <span class="sub">共 ${items.length} 条${d.batches && d.batches.length ? ` · ${d.batches.length} 个导入批次` : ''}</span></div>
+      <div class="card-b tight">
+        ${items.length ? `<table class="tbl"><thead><tr><th>时间</th><th>标题</th><th>类型</th><th>地点</th><th>来源</th><th></th></tr></thead>
+          <tbody>${items.map((e) => `<tr>
+            <td class="tiny" style="white-space:nowrap">${esc(sharedWhen(e))}</td>
+            <td><b>${esc(e.title)}</b>${e.note ? `<div class="tiny muted">${esc(e.note)}</div>` : ''}</td>
+            <td><span class="badge">${esc(CAT_LABEL[e.category] || e.category || '工作')}</span></td>
+            <td class="tiny">${esc(e.location || '—')}</td>
+            <td><span class="badge ${e.source === 'import' ? 'navy' : ''}">${e.source === 'import' ? 'Excel 导入' : '早期共享'}</span></td>
+            <td style="text-align:right"><button class="btn sm ghost" data-delshared="${esc(e.id)}">删除</button></td>
+          </tr>`).join('')}</tbody></table>` : '<div class="empty">还没有共享日程。下载模板填好后，在上方导入即可。</div>'}
+      </div>
+    </section>`;
+
+  const drop = $('#impDrop'), file = $('#impFile');
+  drop.onclick = () => file.click();
+  drop.ondragover = (ev) => { ev.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (ev) => {
+    ev.preventDefault(); drop.classList.remove('over');
+    const f = ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (f) importSharedFile(f, body);
+  };
+  file.onchange = () => { const f = file.files && file.files[0]; if (f) importSharedFile(f, body); };
+
+  $('#dlTpl').onclick = async () => {
+    try {
+      const blob = await api('/api/schedule/shared/template', { blob: true });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = '共享日程导入模板.xlsx';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (e) { toast(e.message, true); }
+  };
+  body.querySelectorAll('[data-delshared]').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!confirm('删除这条共享日程？全体成员将不再看到它。')) return;
+      try {
+        await api(`/api/schedule/shared/${btn.dataset.delshared}`, { method: 'DELETE' });
+        toast('已删除'); adminShared(body);
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+}
+
+async function importSharedFile(file, body) {
+  if (!/\.xlsx$/i.test(file.name)) { toast('仅支持 .xlsx；.xls 请先在 Excel 里另存为 .xlsx', true); return; }
+  if (file.size > 5 * 1024 * 1024) { toast('文件超过 5MB，请拆分后再导入', true); return; }
+  const box = $('#impResult');
+  box.innerHTML = '<div class="empty"><b>正在导入…</b></div>';
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('replace', $('#impReplace').checked ? '1' : '0');
+  try {
+    const r = await api('/api/schedule/shared/import', { method: 'POST', body: fd, raw: true });
+    SHARED_LAST_RESULT = r;
+    toast(`已导入 ${r.added} 条共享日程` + ((r.skipped || []).length ? `，跳过 ${r.skipped.length} 行` : ''));
+    await adminShared(body);
+  } catch (e) {
+    SHARED_LAST_RESULT = null;
+    box.innerHTML = `<div class="hint">${esc(e.message)}</div>`;
+    toast(e.message, true);
+  }
 }
 
 /* ---------------- 系统 ---------------- */

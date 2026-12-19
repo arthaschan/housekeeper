@@ -193,13 +193,16 @@ CREATE TABLE IF NOT EXISTS calendar_event (
     location   TEXT DEFAULT '',
     category   TEXT NOT NULL DEFAULT 'work',     -- work | meeting | training | client | personal
     note       TEXT DEFAULT '',
-    visibility TEXT NOT NULL DEFAULT 'self',     -- self | company
+    visibility TEXT NOT NULL DEFAULT 'self',     -- self 个人日程（仅本人） | company 共享日程（全员可见）
     status     TEXT NOT NULL DEFAULT 'active',   -- active | done | cancelled
+    source     TEXT NOT NULL DEFAULT 'manual',   -- manual 成员自建 | import 管理员后台 Excel 导入
+    batch_id   TEXT DEFAULT '',                  -- Excel 导入批次
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_event_owner ON calendar_event(tenant_id, owner_id, starts_at);
 CREATE INDEX IF NOT EXISTS idx_event_time ON calendar_event(tenant_id, starts_at);
+CREATE INDEX IF NOT EXISTS idx_event_shared ON calendar_event(tenant_id, visibility, source, starts_at);
 
 CREATE TABLE IF NOT EXISTS work_task (
     id          TEXT PRIMARY KEY,

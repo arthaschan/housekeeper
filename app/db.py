@@ -247,6 +247,22 @@ def _drop_fts(c: sqlite3.Connection) -> None:
             pass
 
 
+def _migrate_calendar_columns(c: sqlite3.Connection) -> None:
+    """老库补日历来源列：共享日程（后台 Excel 导入）与个人日程分开标记。"""
+    cols = {r[1] for r in c.execute("PRAGMA table_info(calendar_event)")}
+    if not cols:
+        return
+    changed = False
+    if "source" not in cols:
+        c.execute("ALTER TABLE calendar_event ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+        changed = True
+    if "batch_id" not in cols:
+        c.execute("ALTER TABLE calendar_event ADD COLUMN batch_id TEXT DEFAULT ''")
+        changed = True
+    if changed:
+        c.commit()
+
+
 def _migrate_role_perms(c: sqlite3.Connection) -> None:
     """知识库导入改为仅系统管理员：把旧角色里的 kb.manage 去掉。
 
@@ -318,7 +334,10 @@ def init_db(force: bool = False) -> None:
     if not fts_enabled():
         sql = _schema_without_fts(sql)
     with conn() as c:
+        # 老库要先补列，schema.sql 里基于新列的索引才能建起来
+        _migrate_calendar_columns(c)
         c.executescript(sql)
+        _migrate_calendar_columns(c)
         _migrate_role_perms(c)
         _migrate_zh_index(c)
         if not fts_enabled():

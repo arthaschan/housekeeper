@@ -35,7 +35,7 @@ ROLES = [
             "proposal.generate", "proposal.review", "proposal.manage",
             "intel.read", "intel.generate", "intel.review", "audit.read",
         ],
-        "note": "可给任何人排期并发布全员日程；审阅方案与情报。默认只看自己的日程",
+        "note": "可查看共享日程、指派任务并审阅方案与情报；个人日程仅本人可见",
     },
     {
         "code": "secretary", "name": "秘书", "data_scope": "self", "builtin": 1,
@@ -43,12 +43,12 @@ ROLES = [
             "schedule.view_all", "schedule.write", "schedule.create_for_others",
             "schedule.publish", "kb.read", "proposal.read", "intel.read",
         ],
-        "note": "可代领导与同事排期、发布全员日程，但不触碰方案与情报的审核",
+        "note": "可查看全部共享日程、指派任务，但不触碰方案与情报的审核；个人日程仅本人可见",
     },
     {
         "code": "advisor", "name": "顾问", "data_scope": "self", "builtin": 1,
         "perms": ["schedule.write", "kb.read", "proposal.read", "proposal.generate", "intel.read"],
-        "note": "只能看自己的日程与秘书/领导发布的日程；可生成方案草稿",
+        "note": "只看共享日程与自己的个人日程；可生成方案草稿",
     },
 ]
 
