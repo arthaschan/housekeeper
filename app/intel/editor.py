@@ -284,6 +284,28 @@ def _ccpr(item: dict) -> Entry:
                  "两者不是一个数，别混着说。", False, item)
 
 
+def _hibor(item: dict) -> Entry:
+    """HIBOR 与总结余：数字来自金管局 API，原样照抄。"""
+    day = _short_day(item.get("published_at"))
+    raw = (item.get("summary") or "").strip().rstrip("。；")
+    text = (f"香港银行同业拆息（HIBOR）{day}：{raw}。" if raw
+            else f"香港银行同业拆息（HIBOR）{day}已公布。")
+    return Entry(SEC_RATE, text,
+                 "HIBOR 是港元短期资金价格，也是保费融资与短期资金成本的参照；"
+                 "保单条款、保证与分红不会随拆息直接变动，别把拆息说成保单收益或费率承诺。",
+                 False, item)
+
+
+def _aia(item: dict) -> Entry:
+    """友邦集团官网新闻稿（公司公告 / 业绩 / 人事）。"""
+    day = _short_day(item.get("published_at") or "")
+    title = (item.get("title") or "").strip()
+    text = f"友邦集团 {day}发布新闻稿：**{title}**。"
+    return Entry(SEC_CO, text,
+                 "引用业绩时区分两个口径：**集团新业务价值**是公司经营指标，"
+                 "**保单保证与分红**是客户利益，两者不是一回事。", False, item)
+
+
 def write(item: dict) -> Entry | None:
     """一条采集结果 → 一条能读的句子。返回 None 表示这条不进简报。"""
     title = item.get("title") or ""
@@ -291,6 +313,10 @@ def write(item: dict) -> Entry | None:
 
     if channel == "ccpr" or "人民币中间价" in title:
         return _ccpr(item)
+    if channel == "hkma_hibor":
+        return _hibor(item)
+    if channel == "aia_news":
+        return _aia(item)
 
     org = _short_source(item.get("source_name") or "")
     day = _short_day(item.get("published_at") or "")
@@ -318,10 +344,14 @@ def write(item: dict) -> Entry | None:
 def _section_by_channel(channel: str) -> str:
     if channel.startswith("ia"):
         return SEC_REG
+    if channel == "hkma_hibor":
+        return SEC_RATE
     if channel in ("hkma_api", "ccpr"):
         return SEC_FLOW
     if channel == "fed_rss":
         return SEC_RATE
+    if channel == "aia_news":
+        return SEC_CO
     return SEC_FLOW
 
 
@@ -331,14 +361,13 @@ def compose(items: list[dict]) -> tuple[list[tuple[str, list[Entry]]], list[Entr
     routine = [e for e in entries if e.routine]
     body = [e for e in entries if not e.routine]
 
-    # 中间价天天有：窗口拉到 10 天后会同时出现好几天的报价。
-    # 简报要的是「今天什么价」，不是一排历史数字，所以只留最新那一条。
-    rates = [e for e in body if e.section == SEC_RATE and e.item.get("channel") == "ccpr"]
-    if len(rates) > 1:
-        newest = max(rates, key=lambda e: e.item.get("published_at") or "")
-        keep_one = {id(newest)}
-        body = [e for e in body
-                if not (e.section == SEC_RATE and e.item.get("channel") == "ccpr") or id(e) in keep_one]
+    # 中间价、HIBOR 天天有：窗口拉到 10 天后会同时出现好几天的数字。
+    # 简报要的是「今天什么价」，不是一排历史数字，所以每类只留最新那一条。
+    for ch in ("ccpr", "hkma_hibor"):
+        rates = [e for e in body if e.item.get("channel") == ch]
+        if len(rates) > 1:
+            newest = max(rates, key=lambda e: e.item.get("published_at") or "")
+            body = [e for e in body if e.item.get("channel") != ch or e is newest]
 
     # 同一件事常被两条公告写成同一句话（例如议息声明与预测摘要都落到同一条规则），
     # 正文里出现两遍就成了复制粘贴痕迹。同文只留第一条。

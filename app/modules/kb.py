@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -29,6 +30,42 @@ def space_by_kind(tenant_id: str, kind: str) -> dict | None:
     return q1("SELECT * FROM knowledge_space WHERE tenant_id = ? AND kind = ?", (tenant_id, kind))
 
 
+#: 标题前缀形如 `[销售话术与异议] ...`，方括号里是业务分类，不是原始目录。
+_TITLE_SERIES = re.compile(r"^\[([^\]]+)\]\s*(.*)$", re.S)
+
+#: 原始目录被构建脚本用 `__` 扁平化进了文件名（见 scripts/build_insurance_kb.py out_path）。
+#: 这里还原成目录路径，知识库页面才能按「原始文档分类」浏览。
+AIA_FOLDER = "AIA 内部资料（按产品线）"
+UPLOAD_FOLDER = "新增与上传资料"
+
+
+def doc_folder(row: dict) -> dict:
+    """从标题还原这篇资料在原始网盘里的目录路径。
+
+    - `[医疗] JP文件盘__旧资料__小组会议__2024年__4月__xx_cd6b45`
+      → folder = ["JP文件盘", "旧资料", "小组会议", "2024年", "4月"]，name = "xx"
+    - `[醫療] aia_01104c652f` → folder = ["AIA 内部资料（按产品线）", "醫療"]
+    - 后台上传 / 手工录入 → folder = ["新增与上传资料"]
+
+    只做展示分组，不改数据库；旧文档不需要重建。
+    """
+    title = (row.get("title") or "").strip()
+    m = _TITLE_SERIES.match(title)
+    series = (m.group(1) if m else "").strip()
+    rest = (m.group(2) if m else title).strip()
+    if rest.startswith("aia_"):
+        folder = [AIA_FOLDER, series or "未分类"]
+        name = rest
+    elif "__" in rest:
+        segs = [x.strip() for x in rest.split("__") if x.strip()]
+        folder = segs[:-1] or [UPLOAD_FOLDER]
+        name = segs[-1] if segs else rest
+    else:
+        folder = [UPLOAD_FOLDER]
+        name = rest
+    return {"series": series, "folder": folder, "name": name or title}
+
+
 def list_documents(tenant_id: str, kind: str = "training") -> list[dict]:
     rows = q(
         """SELECT d.id, d.title, d.source_type, d.source_uri, d.status, d.chunk_count,
@@ -44,6 +81,10 @@ def list_documents(tenant_id: str, kind: str = "training") -> list[dict]:
             r["tags"] = json.loads(r.get("tags") or "[]")
         except ValueError:
             r["tags"] = []
+        meta = doc_folder(r)
+        r["series"] = meta["series"]
+        r["folder_path"] = meta["folder"]
+        r["doc_name"] = meta["name"]
     return rows
 
 

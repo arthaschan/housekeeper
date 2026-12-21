@@ -44,10 +44,16 @@ CHANNELS = [
      "https://www.ia.org.hk/en/infocenter/press_releases.html"),
     ("ia_mail", "香港保监局 · 新闻稿（官方邮件订阅）", 1, "email",
      "imap.gmail.com / INBOX / FROM ia.org.hk"),
+    ("hkma_hibor", "香港金管局 · 银行同业拆息与总结余（官方 API）", 1, "api",
+     "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity"),
+    ("aia_news", "友邦集团 · 公司新闻稿（官网）", 1, "html",
+     "https://www.aia.com/en/media-centre/press-releases"),
 ]
 
 INFO_GOV_KEYWORDS = ("保險", "保险", "金管局", "金融管理局", "外匯", "外汇",
-                     "利率", "港元", "人民幣", "人民币", "跨境")
+                     "利率", "港元", "人民幣", "人民币", "跨境",
+                     "保監局", "保监局", "積金局", "积金局", "強積金", "强积金",
+                     "保險業", "保险业", "證監會", "证监会")
 
 
 class ChannelBlocked(RuntimeError):
@@ -182,6 +188,78 @@ def _info_gov_rss(day_from: str, day_to: str) -> list[dict]:
     return out
 
 
+def _hkma_hibor(day_from: str, day_to: str) -> list[dict]:
+    """香港银行同业拆息（HIBOR）与银行体系总结余。
+
+    金管局每日公布：隔夜与 1 个月 HIBOR 定盘价、贴现窗基本利率、银行体系总结余。
+    这是「利率」板块每天都有的一条硬数据，不依赖媒体转载，也不靠模型猜。
+    """
+    url = ("https://api.hkma.gov.hk/public/market-data-and-statistics/"
+           "daily-monetary-statistics/daily-figures-interbank-liquidity?lang=en")
+    data = json.loads(_get(url, accept_json=True))
+    recs = (data.get("result") or {}).get("records") or []
+    out = []
+    for r in recs:
+        d = str(r.get("end_of_date") or "")[:10]
+        if not re.match(r"\d{4}-\d{2}-\d{2}", d) or not (day_from <= d <= day_to):
+            continue
+        bits: list[str] = []
+        for key, label in (("hibor_overnight", "隔夜拆息"),
+                           ("hibor_fixing_1m", "1 个月拆息"),
+                           ("disc_win_base_rate", "贴现窗基本利率")):
+            v = r.get(key)
+            if isinstance(v, (int, float)):
+                bits.append(f"{label} {v:g}%")
+        bal = r.get("closing_balance")  # 单位：百万港元
+        if isinstance(bal, (int, float)):
+            bits.append(f"银行体系总结余 {bal / 100:,.2f} 亿港元")
+        if not bits:
+            continue
+        out.append({
+            "title": f"香港银行同业拆息（HIBOR）与银行体系总结余 · {d}",
+            "url": url.split("?")[0],
+            "published_at": d,
+            "summary": "；".join(bits),
+            "payload": {k: r.get(k) for k in (
+                "end_of_date", "hibor_overnight", "hibor_fixing_1m",
+                "disc_win_base_rate", "closing_balance")},
+        })
+    return out
+
+
+def _aia_news(day_from: str, day_to: str) -> list[dict]:
+    """友邦集团官网新闻稿列表（公司公告 / 业绩 / 人事）。"""
+    html = _get("https://www.aia.com/en/media-centre/press-releases").decode("utf-8", "ignore")
+    link_re = re.compile(
+        r"cmp-promotioncard__link'\s+href=\"(/en/media-centre/press-releases/\d{4}/[^\"]+)\"")
+    out, seen = [], set()
+    for m in link_re.finditer(html):
+        href = m.group(1)
+        if href in seen:
+            continue
+        seen.add(href)
+        tail = html[m.end(): m.end() + 4000]
+        tb = re.search(r"cmp-promotioncard__title\">(.*?)</div>\s*<div class=\"cmp-promotioncard__text",
+                       tail, re.S)
+        dm = re.search(r"cmp-promotioncard__date\">\s*([^<]+?)\s*</div>", tail)
+        if not tb or not dm:
+            continue
+        title = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", tb.group(1))).strip()
+        if not title:
+            continue
+        try:
+            iso = datetime.strptime(dm.group(1).strip(), "%d %B %Y").date().isoformat()
+        except ValueError:
+            continue
+        if not (day_from <= iso <= day_to):
+            continue
+        out.append({
+            "title": title, "url": "https://www.aia.com" + href,
+            "published_at": iso, "summary": "", "payload": {"href": href},
+        })
+    return out
+
+
 def _ia_site(day_from: str, day_to: str) -> list[dict]:
     """保监局：目前程序访问被 Cloudflare 拦，如实抛错，交由界面显示缺口。"""
     _get("https://www.ia.org.hk/en/infocenter/press_releases.html")
@@ -211,6 +289,8 @@ ADAPTERS = {
     "info_gov": _info_gov_rss,
     "ia_site": _ia_site,
     "ia_mail": _ia_mail,
+    "hkma_hibor": _hkma_hibor,
+    "aia_news": _aia_news,
 }
 
 

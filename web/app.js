@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.4';
+const APP_VER = '1.5.5';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -35,6 +35,7 @@ const IC = {
   clock: _svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   done: _svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'),
   check: _svg('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l3 3 5-6.5"/>'),
+  folder: _svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
 };
 
 // 柔彩指标卡：浅彩底 + 白底图标块 + 标签 + 大数字（+ 小字说明）
@@ -772,6 +773,49 @@ function renderAnswer(r) {
       <span>${esc(r.model || '')}</span></div>` : ''}`;
 }
 
+/* PDF 表格被提取成「一行一个词/编号」时，还原成可读的表格：
+   香港版 / 印刷版 / 英文 / 繁體中文 / 產品小冊子 / PTA999229.0520 ...。
+   编号只是原文里的文件编号，不是可点的下载链接。 */
+function parseCodeSheet(text) {
+  const lines = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const codeRe = /^[A-Z]{2,8}\d{3,}(?:[.\-/][0-9A-Za-z]+)*$/;
+  if (lines.filter((x) => codeRe.test(x)).length < 3) return null;
+  const groups = [];
+  let g = null;
+  const ensureG = () => { if (!g) { g = { edition: '', langs: [], rows: [], cur: null }; groups.push(g); } return g; };
+  for (const line of lines) {
+    if (/(?:版)$/.test(line) && !/^(印刷版|電子版|电子版|修訂版|修订版|英文版|繁體中文版|繁体中文版|簡體中文版|简体中文版|中文版)$/.test(line) && line.length <= 10) {
+      g = { edition: line, langs: [], rows: [], cur: null }; groups.push(g); continue;
+    }
+    const G = ensureG();
+    if (/^(印刷版|電子版|电子版|修訂版|修订版)$/.test(line)) { G.edition = G.edition ? `${G.edition} · ${line}` : line; continue; }
+    if (/^(英文|繁體中文|繁体中文|簡體中文|简体中文|中文|English)$/i.test(line)) { if (!G.langs.includes(line)) G.langs.push(line); G.cur = null; continue; }
+    if (codeRe.test(line)) {
+      if (!G.cur) { G.cur = { cat: '', codes: [] }; G.rows.push(G.cur); }
+      G.cur.codes.push(line); continue;
+    }
+    G.cur = { cat: line, codes: [] }; G.rows.push(G.cur);
+  }
+  const usable = groups.filter((x) => x.rows.some((r) => r.codes.length));
+  return usable.length ? usable : null;
+}
+
+function codeSheetHtml(groups) {
+  return `<div class="code-sheet">${groups.map((g) => {
+    const langs = g.langs.filter(Boolean);
+    const paired = langs.length > 1 && g.rows.every((r) => r.codes.length === langs.length);
+    const head = paired
+      ? `<tr><th>文件</th>${langs.map((l) => `<th>${esc(l)}</th>`).join('')}</tr>`
+      : '<tr><th>文件</th><th>編號</th></tr>';
+    const body = g.rows.filter((r) => r.codes.length || r.cat).map((r) => {
+      if (paired) return `<tr><td>${esc(r.cat || '—')}</td>${r.codes.map((c) => `<td class="cs-code">${esc(c)}</td>`).join('')}</tr>`;
+      return `<tr><td>${esc(r.cat || '—')}</td><td class="cs-code">${r.codes.length ? r.codes.map(esc).join('<br>') : '—'}</td></tr>`;
+    }).join('');
+    return `<div class="cs-group"><div class="cs-title">${esc(g.edition || '文件編號')}</div>
+      <table class="cs-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+  }).join('')}</div>`;
+}
+
 /* 点引用看原文片段：服务器只存入库时的脱敏文字版，原 PDF 不在服务器上 */
 document.addEventListener('click', (e) => {
   const el = e.target.closest && e.target.closest('.cite.link[data-doc]');
@@ -810,6 +854,7 @@ async function openSourceView(docId, seq) {
   // 这种片段如实提示，别让用户以为编号是可点的链接或文件入口。
   const lines = String(hit.text || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const codeLike = lines.length >= 6 && lines.filter((x) => /^[A-Z]{2,6}\d{4,}([.\-/][0-9A-Za-z]+)*$/.test(x) || x.length <= 8).length / lines.length >= 0.5;
+  const sheet = codeLike ? parseCodeSheet(hit.text) : null;
   openModal(`
     <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
     <div class="modal-b">
@@ -819,9 +864,9 @@ async function openSourceView(docId, seq) {
         ${hit.heading ? `<span>${esc(hit.heading)}</span>` : ''}
       </div>
       <p class="src-note">下面展示的是入库时保存的<strong>脱敏文字版</strong>（从原始文件提取而成），不是原始 PDF 文件本身；页码标题以提取时的标记为准。</p>
-      ${codeLike ? '<p class="src-warn">这段文字像是从表格/编号页提取的：一行一个编号，列与列的关系在文字提取时已丢失。像 PTA999229.1214、ADD000092.1214 这样的编号只是原文里的文字，不是可点击的链接；原始 PDF 不在资料库内，无法从这里打开。</p>' : ''}
+      ${sheet ? '<p class="src-warn">这一页原文是表格，已按原文的「版本 / 语言 / 文件类别」重新排成表格，方便阅读。PTA、ADD 开头的只是原文里的<strong>文件编号</strong>，不是可点击的链接，也不是可下载的附件——资料库里只有文字版，没有原始 PDF。</p>' : (codeLike ? '<p class="src-warn">这段文字像是从表格/编号页提取的：一行一个编号，列与列的关系在文字提取时已丢失。像 PTA999229.1214、ADD000092.1214 这样的编号只是原文里的文字，不是可点击的链接；原始 PDF 不在资料库内，无法从这里打开。</p>' : '')}
       <div class="src-label">引用片段</div>
-      <div class="src-excerpt">${esc(hit.text)}</div>
+      <div class="src-excerpt">${sheet ? codeSheetHtml(sheet) : esc(hit.text)}</div>
       ${samePage.length > 1 ? `<div class="src-label" style="margin-top:14px">同一页的段落（共 ${samePage.length} 段，引用段已高亮）</div>
       <div class="doc-chunks" id="srcDoc">${samePage.map(chunkHtml).join('')}</div>` : '<div class="doc-chunks" id="srcDoc"></div>'}
       <div style="display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap">
@@ -879,15 +924,12 @@ async function pageKb() {
 
     <div class="kb-grid">
       <section class="card">
-        <div class="card-h"><h2>资料目录</h2><span class="sub">问答请到工作台的 AI 助手</span>
+        <div class="card-h"><h2>资料目录</h2><span class="sub">按原始网盘文件夹分类，逐层点开</span>
           <div class="spacer"></div>
-          <input id="kbSearch" class="kb-search" placeholder="搜索标题、标签…">
+          <input id="kbSearch" class="kb-search" placeholder="搜索标题、文件夹、标签…">
         </div>
         <div class="card-b">
-          <div class="kb-filters" id="kbFilters">
-            <button class="kb-chip on" data-tag="">全部 ${docs.length}</button>
-            ${tagList.map((t) => `<button class="kb-chip" data-tag="${esc(t)}">${esc(t)} ${tags[t]}</button>`).join('')}
-          </div>
+          <div class="kb-crumbs" id="kbCrumbs"></div>
           <div id="docList"></div>
         </div>
       </section>
@@ -909,43 +951,96 @@ async function pageKb() {
         </section>` : `
         <section class="card">
           <div class="card-h"><h2>资料说明</h2></div>
-          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按十类整理：牌照考试与入行、产品与条款、核保与签单、缴费与保单服务、理赔、销售话术与异议、制度与报酬、系统与工具、市场与优惠、培训与会议。要提问请到工作台的 AI 助手；导入与调整目录由管理员负责。</p></div>
+          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：可从 Agent、JP文件盘、区域秘书盘等逐层点开；AIA 内部资料原文件名未保留，按产品线归在「AIA 内部资料（按产品线）」下；后台上传的资料在「新增与上传资料」。找不到时用右上角搜索（标题、文件夹、标签都能搜）。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
         </section>`}
       </div>
     </div>`;
 
+  // ---- 按原始文件夹归类：原始路径还原在服务端 doc_folder()，这里只按 folder_path 组树 ----
+  const folderIndex = new Map();
+  const fkey = (path) => path.join('\u0001');
+  const ensureFolder = (path) => {
+    const k = fkey(path);
+    let f = folderIndex.get(k);
+    if (!f) { f = { path, count: 0, children: new Set(), docs: [] }; folderIndex.set(k, f); }
+    return f;
+  };
+  ensureFolder([]);
+  docs.forEach((d) => {
+    const fp = (d.folder_path && d.folder_path.length) ? d.folder_path : ['未分类'];
+    for (let i = 1; i <= fp.length; i += 1) {
+      const f = ensureFolder(fp.slice(0, i));
+      f.count += 1;
+      if (i < fp.length) f.children.add(fp[i]);
+    }
+    ensureFolder(fp).docs.push(d);
+  });
+
   const list = $('#docList');
-  let curTag = '';
-  const renderDocs = () => {
-    const kw = ($('#kbSearch').value || '').trim().toLowerCase();
-    const shown = docs.filter((d) => {
-      if (curTag && !(d.tags || []).includes(curTag)) return false;
-      if (!kw) return true;
-      return `${d.title} ${(d.tags || []).join(' ')} ${d.source_type || ''}`.toLowerCase().includes(kw);
+  const crumbs = $('#kbCrumbs');
+  const PAGE = 100;
+  let curPath = [];
+  let kw = '';
+  let shown = PAGE;
+
+  const docItemHtml = (d, inSearch) => `
+    <div class="doc-item doc-click" data-doc="${esc(d.id)}">
+      <div class="file-ico">${esc((d.source_type || 'md').slice(0, 4))}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12.5px;font-weight:600;line-height:1.5">${esc(d.doc_name || d.title)}</div>
+        <div class="tiny muted">${d.series ? esc(d.series) + ' · ' : ''}${esc(d.chunk_count)} 段 · ${esc(fmtDateCN(d.created_at))}${inSearch && d.folder_path && d.folder_path.length ? ' · ' + esc(d.folder_path.join(' / ')) : ''}</div>
+      </div>
+      <span class="tiny muted">查看</span>
+    </div>`;
+
+  const render = () => {
+    crumbs.innerHTML = [
+      `<button class="kb-crumb ${curPath.length ? '' : 'on'}" data-depth="0">全部资料 <em>${docs.length}</em></button>`,
+    ].concat(curPath.map((seg, i) => `<span class="kb-sep">›</span><button class="kb-crumb ${i === curPath.length - 1 ? 'on' : ''}" data-depth="${i + 1}">${esc(seg)}</button>`)).join('');
+    crumbs.querySelectorAll('[data-depth]').forEach((b) => {
+      b.onclick = () => { curPath = curPath.slice(0, Number(b.dataset.depth)); shown = PAGE; render(); };
     });
-    list.innerHTML = shown.length ? shown.map((d) => `
-      <div class="doc-item doc-click" data-doc="${esc(d.id)}">
-        <div class="file-ico">${esc((d.source_type || 'md').slice(0, 4))}</div>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:12.5px;font-weight:600;line-height:1.5">${esc(d.title)}</div>
-          <div class="tiny muted">${esc(d.chunk_count)} 段 · ${esc(fmtDateCN(d.created_at))}
-            ${(d.tags || []).length ? ' · ' + d.tags.map((t) => esc(t)).join('、') : ''}</div>
-        </div>
-        <span class="tiny muted">查看</span>
-      </div>`).join('') : `<p class="muted small">${kw || curTag ? '没有匹配的资料，换个关键词或标签试试。' : '还没有资料。上传课件或讲义后即可在工作台提问。'}</p>`;
+
+    let html = '';
+    if (kw) {
+      const q = kw.toLowerCase();
+      const hits = docs.filter((d) => `${d.title} ${d.doc_name || ''} ${(d.folder_path || []).join(' ')} ${d.series || ''} ${(d.tags || []).join(' ')}`.toLowerCase().includes(q));
+      html += `<div class="kb-hint">搜索「${esc(kw)}」：共 ${hits.length} 篇</div>`;
+      html += hits.slice(0, shown).map((d) => docItemHtml(d, true)).join('') || '<p class="muted small">没有匹配的资料，换个关键词试试。</p>';
+      if (hits.length > shown) html += `<button class="btn sm ghost kb-more" id="kbMore">显示更多（还有 ${hits.length - shown} 篇）</button>`;
+    } else {
+      const cur = folderIndex.get(fkey(curPath)) || ensureFolder(curPath);
+      const kids = [...cur.children].map((name) => folderIndex.get(fkey(curPath.concat(name)))).filter(Boolean)
+        .sort((a, b) => b.count - a.count || String(a.path[a.path.length - 1]).localeCompare(String(b.path[b.path.length - 1]), 'zh'));
+      if (kids.length) {
+        html += `<div class="kb-folders">${kids.map((k) => `
+          <button class="kb-folder" data-folder="${esc(k.path[k.path.length - 1])}">
+            <span class="kb-folder-ico">${IC.folder}</span>
+            <span class="kb-folder-name">${esc(k.path[k.path.length - 1])}</span>
+            <span class="kb-folder-n">${k.count} 篇</span>
+            <span class="kb-folder-go">›</span>
+          </button>`).join('')}</div>`;
+      }
+      const items = cur.docs.slice().sort((a, b) => String(a.doc_name || '').localeCompare(String(b.doc_name || ''), 'zh'));
+      if (items.length) {
+        html += `<div class="kb-hint">${curPath.length ? '本文件夹' : '全部'}资料 ${items.length} 篇</div>`;
+        html += items.slice(0, shown).map((d) => docItemHtml(d, false)).join('');
+        if (items.length > shown) html += `<button class="btn sm ghost kb-more" id="kbMore">显示更多（还有 ${items.length - shown} 篇）</button>`;
+      }
+      if (!kids.length && !items.length) html = '<p class="muted small">这个文件夹是空的。</p>';
+    }
+    list.innerHTML = html;
+    list.querySelectorAll('[data-folder]').forEach((el) => {
+      el.onclick = () => { curPath = curPath.concat(el.dataset.folder); shown = PAGE; render(); };
+    });
     list.querySelectorAll('[data-doc]').forEach((el) => {
       el.onclick = () => openDocDetail(el.dataset.doc, manage);
     });
+    const more = $('#kbMore');
+    if (more) more.onclick = () => { shown += PAGE; render(); };
   };
-  renderDocs();
-  $('#kbSearch').oninput = renderDocs;
-  document.querySelectorAll('#kbFilters .kb-chip').forEach((b) => {
-    b.onclick = () => {
-      curTag = b.dataset.tag || '';
-      document.querySelectorAll('#kbFilters .kb-chip').forEach((x) => x.classList.toggle('on', x === b));
-      renderDocs();
-    };
-  });
+  render();
+  $('#kbSearch').oninput = () => { kw = ($('#kbSearch').value || '').trim(); shown = PAGE; render(); };
 
   const gapBox = $('#gapList');
   if (gapBox) {

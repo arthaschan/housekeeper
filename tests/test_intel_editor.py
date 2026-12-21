@@ -125,3 +125,60 @@ def test_missing_title_is_added_back():
 
     out = _clean_brief("## 跨境资金\n\n内容。\n", "2026-12-13")
     assert out.startswith("# 港险与市场简报 · 2026年12月13日")
+
+
+def test_hibor_daily_figures_are_kept_verbatim_and_only_newest_in_brief():
+    """HIBOR 与总结余每天一条：数字照抄金管局，正文只留最新一天。"""
+    d12 = _item("香港银行同业拆息（HIBOR）与银行体系总结余 · 2026-12-12", channel="hkma_hibor",
+                source="香港金管局", day="2026-12-12",
+                summary="隔夜拆息 3.15%；1 个月拆息 3.76839%；贴现窗基本利率 4.5%；银行体系总结余 541.13 亿港元")
+    d18 = _item("香港银行同业拆息（HIBOR）与银行体系总结余 · 2026-12-18", channel="hkma_hibor",
+                source="香港金管局", day="2026-12-18",
+                summary="隔夜拆息 3.57%；1 个月拆息 3.92214%；贴现窗基本利率 4.5%；银行体系总结余 556.46 亿港元")
+    e = editor.write(d18)
+    assert e is not None and e.section == editor.SEC_RATE
+    assert "3.57%" in e.text and "556.46 亿港元" in e.text
+    assert "保单" in e.why
+    groups, _ = editor.compose([d12, d18])
+    rate_entries = [x for _, es in groups for x in es if x.item.get("channel") == "hkma_hibor"]
+    assert len(rate_entries) == 1
+    assert "3.57%" in rate_entries[0].text
+
+
+def test_aia_press_release_goes_to_company_section():
+    it = _item("AIA reports new business results for the third quarter of 2026",
+               channel="aia_news", source="友邦集团", day="2026-10-30",
+               url="https://www.aia.com/en/media-centre/press-releases/2026/x")
+    e = editor.write(it)
+    assert e is not None and e.section == editor.SEC_CO
+    assert "友邦集团" in e.text
+    assert "新业务价值" in e.why
+
+
+def test_hkma_hibor_and_aia_adapters_parse_official_payloads(monkeypatch):
+    """采集适配器：金管局 JSON 与友邦官网卡片都能解析出窗口内条目。"""
+    import json
+
+    from app.intel import collect
+
+    payload = {"result": {"records": [
+        {"end_of_date": "2026-12-18", "hibor_overnight": 3.57, "hibor_fixing_1m": 3.92214,
+         "disc_win_base_rate": 4.5, "closing_balance": 55646},
+        {"end_of_date": "2026-11-01", "hibor_overnight": 2.0, "closing_balance": 100},
+    ]}}
+    monkeypatch.setattr(collect, "_get", lambda *a, **k: json.dumps(payload).encode())
+    items = collect._hkma_hibor("2026-12-12", "2026-12-21")
+    assert len(items) == 1 and items[0]["published_at"] == "2026-12-18"
+    assert "3.57%" in items[0]["summary"] and "556.46 亿港元" in items[0]["summary"]
+
+    html = (
+        "<a class='cmp-promotioncard__link' href=\"/en/media-centre/press-releases/2026/aia-group-press-release-20261201\">"
+        "<div class=\"cmp-promotioncard__content\"><div class=\"cmp-promotioncard__title\"><div>AIA update<div>more</div></div></div>"
+        "<div class=\"cmp-promotioncard__text\"><div class=\"cmp-promotioncard__date\">1 December 2026</div></div></div></a>"
+    ).encode()
+    monkeypatch.setattr(collect, "_get", lambda *a, **k: html)
+    aia = collect._aia_news("2026-11-25", "2026-12-21")
+    assert len(aia) == 1
+    assert aia[0]["published_at"] == "2026-12-01"
+    assert aia[0]["url"].startswith("https://www.aia.com/en/media-centre/press-releases/2026/")
+    assert "AIA update" in aia[0]["title"]

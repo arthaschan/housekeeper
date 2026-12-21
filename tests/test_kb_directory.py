@@ -61,3 +61,33 @@ def test_chat_intel_mode_returns_today_brief_or_empty(client, h_shenyan):
     if body["status"] == "ok":
         assert body.get("brief_id")
         assert any(l["href"].startswith("#/intel") for l in body.get("links", []))
+
+
+def test_doc_folder_restores_original_network_drive_path():
+    """知识库目录要按原始网盘文件夹浏览：标题里扁平化的 __ 路径需要还原。"""
+    from app.modules.kb import AIA_FOLDER, UPLOAD_FOLDER, doc_folder
+
+    meta = doc_folder({
+        "title": "[医疗] JP文件盘__旧资料__小组会议__主题分享__2024年__4月__4月30日__签单案例分享_PeterLiu_cd6b45"
+    })
+    assert meta["series"] == "医疗"
+    assert meta["folder"] == ["JP文件盘", "旧资料", "小组会议", "主题分享", "2024年", "4月", "4月30日"]
+    assert meta["name"].startswith("签单案例分享")
+
+    aia = doc_folder({"title": "[醫療] aia_01104c652f"})
+    assert aia["folder"] == [AIA_FOLDER, "醫療"]
+
+    up = doc_folder({"title": "MDRT 冲刺营培训 · 讲师 A（2026-10-21）"})
+    assert up["folder"] == [UPLOAD_FOLDER]
+
+
+def test_kb_docs_api_carries_folder_path_for_directory_browsing(client, h_admin):
+    """资料目录接口必须返回 folder_path / doc_name，前端才能逐层展示原始文件夹。"""
+    r = client.get("/api/kb/docs", headers=h_admin)
+    assert r.status_code == 200, r.text
+    docs = r.json()["docs"]
+    assert docs
+    for d in docs:
+        assert isinstance(d.get("folder_path"), list) and d["folder_path"]
+        assert d.get("doc_name")
+        assert all(isinstance(x, str) and x for x in d["folder_path"])
