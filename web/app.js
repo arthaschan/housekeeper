@@ -969,9 +969,9 @@ async function pageKb() {
   docs.forEach((d) => {
     const fp = (d.folder_path && d.folder_path.length) ? d.folder_path : ['未分类'];
     for (let i = 1; i <= fp.length; i += 1) {
+      ensureFolder(fp.slice(0, i - 1)).children.add(fp[i - 1]);
       const f = ensureFolder(fp.slice(0, i));
       f.count += 1;
-      if (i < fp.length) f.children.add(fp[i]);
     }
     ensureFolder(fp).docs.push(d);
   });
