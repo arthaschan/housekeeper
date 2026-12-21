@@ -37,6 +37,8 @@ _TITLE_SERIES = re.compile(r"^\[([^\]]+)\]\s*(.*)$", re.S)
 #: 这里还原成目录路径，知识库页面才能按「原始文档分类」浏览。
 AIA_FOLDER = "AIA 内部资料（按产品线）"
 UPLOAD_FOLDER = "新增与上传资料"
+#: 已按原始 PDF 路径改名的 AIA 文档打上这个标签，目录树据此挂在 AIA 根目录下分层展示。
+AIA_TAG = "AIA产品库"
 
 
 def doc_folder(row: dict) -> dict:
@@ -45,6 +47,8 @@ def doc_folder(row: dict) -> dict:
     - `[医疗] JP文件盘__旧资料__小组会议__2024年__4月__xx_cd6b45`
       → folder = ["JP文件盘", "旧资料", "小组会议", "2024年", "4月"]，name = "xx"
     - `[醫療] aia_01104c652f` → folder = ["AIA 内部资料（按产品线）", "醫療"]
+    - `[危疾] 「多重安心」...__保單契約__(2013年12月) 基本計劃契約(標準)`（AIA 原始 PDF 目录）
+      → folder = ["AIA 内部资料（按产品线）", "危疾", "「多重安心」...", "保單契約"]，name = "(2013年12月) 基本計劃契約(標準)"
     - 后台上传 / 手工录入 → folder = ["新增与上传资料"]
 
     只做展示分组，不改数据库；旧文档不需要重建。
@@ -53,15 +57,26 @@ def doc_folder(row: dict) -> dict:
     m = _TITLE_SERIES.match(title)
     series = (m.group(1) if m else "").strip()
     rest = (m.group(2) if m else title).strip()
+    tags = row.get("tags") or []
+    if isinstance(tags, str):
+        try:
+            tags = json.loads(tags)
+        except ValueError:
+            tags = [tags]
+    is_aia = AIA_TAG in tags
     if rest.startswith("aia_"):
         folder = [AIA_FOLDER, series or "未分类"]
         name = rest
     elif "__" in rest:
         segs = [x.strip() for x in rest.split("__") if x.strip()]
-        folder = segs[:-1] or [UPLOAD_FOLDER]
+        if is_aia:
+            # 改回原始 PDF 路径后：挂在「AIA 内部资料（按产品线）› 系列」下继续按产品/文件类型分层
+            folder = [AIA_FOLDER, series or "未分类"] + (segs[:-1] or [])
+        else:
+            folder = segs[:-1] or [UPLOAD_FOLDER]
         name = segs[-1] if segs else rest
     else:
-        folder = [UPLOAD_FOLDER]
+        folder = [AIA_FOLDER, series or "未分类"] if is_aia else [UPLOAD_FOLDER]
         name = rest
     return {"series": series, "folder": folder, "name": name or title}
 

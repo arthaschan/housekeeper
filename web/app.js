@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.6';
+const APP_VER = '1.5.7';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -777,7 +777,7 @@ function renderAnswer(r) {
    这里把句子中间被折断的行接回去，同时保留真正的列表项（➢ → • - 等）和空行。 */
 function reflowText(text) {
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
-  const BULLET = /^\s*(?:[➢►▶➤→←•·▪◦●○◆◇■□※*\-–—]|\d{1,2}[.、)）]|[（(]?[一二三四五六七八九十]+[)）、.])\s*/;
+  const BULLET = /^\s*(?:[➢►▶➤→←•·▪◦●○◆◇■□※*\-–—]|\d{1,2}[.、)）]|(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)[)）、.]|[（(]?[一二三四五六七八九十]+[)）、.])\s*/;
   const ENDS = /[。！？!?：:；;】」』”’"'）)]$/;
   const cjk = (ch) => /[\u3400-\u9fff]/.test(ch || '');
   const out = [];

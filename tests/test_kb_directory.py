@@ -91,3 +91,25 @@ def test_kb_docs_api_carries_folder_path_for_directory_browsing(client, h_admin)
         assert isinstance(d.get("folder_path"), list) and d["folder_path"]
         assert d.get("doc_name")
         assert all(isinstance(x, str) and x for x in d["folder_path"])
+
+
+def test_aia_docs_renamed_to_original_pdf_path_nest_under_product_folders():
+    """改回原始 PDF 路径的 AIA 文档：挂在 AIA 根目录 › 系列 › 产品 › 文件类型 下，文件名就是 PDF 文件名。"""
+    from app.modules.kb import AIA_FOLDER, AIA_TAG, doc_folder
+
+    row = {
+        "title": "[危疾] 「多重安心」危疾保險計劃2 (MCP2) (只適用於香港)__保單契約__(2013年12月) 基本計劃契約(標準)",
+        "tags": [AIA_TAG, "危疾"],
+    }
+    meta = doc_folder(row)
+    assert meta["folder"] == [AIA_FOLDER, "危疾", "「多重安心」危疾保險計劃2 (MCP2) (只適用於香港)", "保單契約"]
+    assert meta["name"] == "(2013年12月) 基本計劃契約(標準)"
+
+
+def test_aia_doc_without_folder_path_stays_directly_under_series():
+    """没有原始目录（自动命名）的 AIA 文档直接挂在系列下。"""
+    from app.modules.kb import AIA_FOLDER, AIA_TAG, doc_folder
+
+    meta = doc_folder({"title": "[危疾] 自願醫保尊裕計劃 - 保障表 (HKD16,000)", "tags": [AIA_TAG]})
+    assert meta["folder"] == [AIA_FOLDER, "危疾"]
+    assert meta["name"] == "自願醫保尊裕計劃 - 保障表 (HKD16,000)"
