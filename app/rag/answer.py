@@ -10,13 +10,14 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections import Counter
 
 from app import config
 from app.core.security import User, audit
 from app.db import q
 from app.llm import gateway
-from app.rag.search import dedupe, retrieve
-from app.rag.zh import detect_locale, localize, to_traditional
+from app.rag.search import dedupe, is_boilerplate, retrieve
+from app.rag.zh import detect_locale, localize, normalize_for_match, to_traditional
 
 #: 语料换成真实网盘后，命中分整体偏低（闲聊约 0.10，真实提问约 0.40~0.55），
 #: 阈值定在 0.38：既能挡住无关闲聊，又不会把有依据的问题一律拒掉。可用环境变量覆盖。
@@ -42,6 +43,94 @@ def _historical_year(h: dict) -> int | None:
     except (ValueError, TypeError):
         pass
     return None
+
+
+# ---------------------------------------------------------------- 产品分类题
+# 「保险产品有哪几类」这类总览题和单点问答不同：答案不在某一个段落里，
+# 而在「产品资料库覆盖了哪些系列」+「分类依据那几段原文」。
+# 只靠字面检索会一直被产品册里重复的问卷/免责声明占满，所以单独走一条：
+#   1) 资料库标签统计给出覆盖的产品系列（只读元数据，不让模型编造）；
+#   2) 从候选里挑出真正在「列举分类」的段落（产品及服务分类、计划类别等）；
+#   3) 再拼上普通检索结果一起交给模型。
+_TAXONOMY_RE = re.compile(
+    r"(?:产品|產品|保险|保險|险种|險種|计划|計劃).{0,10}"
+    r"(?:哪几类|哪幾類|哪些类|哪些類|哪几种|哪幾種|有哪几|有哪幾|怎么分|怎麼分|如何分|分类|分類|类别|類別|种类|種類|类型|類型)"
+    r"|(?:哪几类|哪幾類|哪些类|哪些類|哪几种|哪幾種|什么类型|什麼類型|分为几类|分為幾類|分几类|分幾類).{0,12}"
+    r"(?:产品|產品|保险|保險|险种|險種|计划|計劃)"
+)
+
+#: 顶层目录标签/来源标记/年份：不是产品系列
+_NON_SERIES_TAGS = {
+    "新手", "网盘导入", "历史资料", "产品与条款", "牌照考试与入行", "核保与签单",
+    "缴费与保单服务", "理赔", "销售话术与异议", "制度与报酬", "系统与工具",
+    "市场与优惠", "培训与会议", "培训", "情报", "范本", "培训知识库", "MDP",
+}
+
+#: 产品类别词组（命中越多，说明这段在列举多类产品）
+_TAX_GROUPS = (
+    ("健康系列",), ("危疾", "重疾"), ("医疗",), ("意外",),
+    ("终身寿险", "储蓄寿险", "储蓄", "人寿", "寿险"),
+    ("投资相连", "投资连系", "投连"), ("年金",), ("万用", "万能"),
+    ("定期寿险",), ("强积金", "强積金"), ("伤残",),
+)
+_TAX_ENUM = (
+    "产品分类", "产品类别", "产品及服务分类", "分类重新命名", "产品类型",
+    "产品种类", "产品系列", "险种", "产品资料库", "计划类别",
+)
+
+
+def is_taxonomy_query(question: str) -> bool:
+    return bool(_TAXONOMY_RE.search(question or ""))
+
+
+def product_catalog(user: User, space_ids: list[str] | None) -> str:
+    """从资料标签统计产品系列覆盖；无系列标签时返回空串。"""
+    if not space_ids:
+        return ""
+    marks = ",".join(["?"] * len(space_ids))
+    rows = q(
+        f"SELECT tags FROM document WHERE tenant_id = ? AND status != 'archived' "
+        f"AND space_id IN ({marks})",
+        [user.tenant_id, *space_ids],
+    )
+    cnt: Counter = Counter()
+    for r in rows:
+        try:
+            tags = json.loads(r.get("tags") or "[]")
+        except ValueError:
+            tags = []
+        for t in tags:
+            if not isinstance(t, str) or t in _NON_SERIES_TAGS or t.startswith(("年份:", "年份：")):
+                continue
+            cnt[t] += 1
+    items = [(t, n) for t, n in cnt.items() if n >= 2]
+    items.sort(key=lambda x: (-x[1], x[0]))
+    if not items:
+        return ""
+    lines = [f"资料库当前共 {len(rows)} 篇文档；按产品系列标签统计（同一篇可能归多个系列）："]
+    lines += [f"- {t}：{n} 篇" for t, n in items[:20]]
+    return "\n".join(lines)
+
+
+def classification_evidence(hits: list[dict], limit: int = 2) -> list[dict]:
+    """从候选里挑出真正在列举产品分类的段落（排除免责声明套话）。"""
+    scored: list[tuple[int, dict]] = []
+    seen: set[str] = set()
+    for h in hits:
+        blob = normalize_for_match(f"{h['text']} {h.get('heading') or ''}")
+        if is_boilerplate(blob):
+            continue
+        groups = sum(1 for grp in _TAX_GROUPS if any(k in blob for k in grp))
+        enum = sum(1 for k in _TAX_ENUM if k in blob)
+        if groups < 3 or enum < 1:
+            continue
+        fp = blob[:48]
+        if fp in seen:
+            continue
+        seen.add(fp)
+        scored.append((2 * enum + groups, h))
+    scored.sort(key=lambda x: -x[0])
+    return [h for _, h in scored[:limit]]
 
 
 def _build_context(hits: list[dict]) -> str:
@@ -180,7 +269,15 @@ def answer(
     locale = locale or detect_locale(question)
     spaces = _spaces(list(kinds) if kinds else None)
     space_ids = [s["id"] for s in spaces] if spaces else None
-    hits = dedupe(retrieve(user, question, space_ids=space_ids, top_k=top_k))
+    catalog_text = ""
+    if is_taxonomy_query(question):
+        # 总览题：取更多候选，挑出真正在列举分类的段落放在最前，再补普通检索结果
+        all_hits = retrieve(user, question, space_ids=space_ids, top_k=200)
+        evidence = classification_evidence(all_hits)
+        hits = dedupe(evidence + dedupe(all_hits))[:top_k]
+        catalog_text = product_catalog(user, space_ids)
+    else:
+        hits = dedupe(retrieve(user, question, space_ids=space_ids, top_k=max(top_k, 12)))[:top_k]
 
     if not hits:
         res = {
@@ -236,7 +333,7 @@ def answer(
         "③ 最后给一条注意事项或合规提醒。术语第一次出现时用括号补一句白话解释，"
         "不要堆行业黑话。\n"
         "规则：\n"
-        "1. 只依据【资料】回答，不使用资料以外的知识。\n"
+        "1. 只依据【资料】（若提供【知识库产品目录】，目录也算资料的一部分，仅用于说明资料库覆盖范围）回答，不使用资料以外的知识。\n"
         "2. 每个关键结论后用 [编号] 标注来源，编号必须对应【资料】里的块。\n"
         "3. 资料不足时直接说「资料中没有明确说明」，不要推测、不要补常识。\n"
         "4. 不做任何收益承诺、不承诺核保与理赔结果；涉及税务、跨境资金、监管的表述，"
@@ -247,12 +344,23 @@ def answer(
         "不可当成现行结论，必须提醒「该出处为 YYYY 年历史资料，以现行正式文件为准」；"
         "通用的流程与话术逻辑仍可引用，但要说明出处年份。\n"
     )
+    if catalog_text:
+        system += (
+            "7. 用户在问「产品有哪几类 / 有哪些类型 / 怎么分类」：先依据【知识库产品目录】列出本知识库"
+            "覆盖的产品系列（只列目录中出现的系列与篇数，不要编造目录以外的系列或数字），"
+            "再结合【资料】里列举分类的原文说明各类别/计划类别；资料标注历史年份时，"
+            "须提醒该分类为 YYYY 年内部通告或旧资料，以现行产品目录与正式文件为准。\n"
+        )
 
+    user_content = f"【资料】\n{context}\n\n"
+    if catalog_text:
+        user_content += f"【知识库产品目录】\n{catalog_text}\n\n"
+    user_content += f"【问题】{question}"
     res = gateway.chat(
         "kb_answer",
         [
             {"role": "system", "content": system},
-            {"role": "user", "content": f"【资料】\n{context}\n\n【问题】{question}"},
+            {"role": "user", "content": user_content},
         ],
         mock=lambda: _extractive_answer(question, hits, locale),
         tenant_id=user.tenant_id,
@@ -272,7 +380,9 @@ def answer(
             "freshness_at": h["freshness_at"],
             "historical_year": _historical_year(h),
         }
-        for i, h in enumerate(hits[:4], 1)
+        # 与交给模型的【资料】编号一一对应：上下文里有 [5][6]，引用列表就必须有，
+        # 否则正文会出现点了没来源的编号（分类总览题会引用到第 5、6 条）。
+        for i, h in enumerate(hits, 1)
     ]
 
     audit(

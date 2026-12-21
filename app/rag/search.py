@@ -6,9 +6,11 @@
    也产生一个 1.0 的第一名，于是无关问题也会被自信地回答出来。
 3. **候选先从全库召回**，不能靠 `LIMIT 600` 扫最早插入的 600 个块 ——
    素材上量之后，后面的资料会永远检索不到（本项目踩过的坑）。
+   FTS 索引缺失/关闭时走 `_scan_candidates` 分批扫全库，不许退回 LIMIT 取前 N 行。
 """
 from __future__ import annotations
 
+import heapq
 import math
 import re
 from collections import Counter
@@ -53,8 +55,48 @@ QUERY_EXPANSION: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("分红", "分紅", "红利", "紅利"), ("非保證", "非保证", "示範", "示范", "利益說明", "利益说明")),
     (("意外险", "意外險", "意外"), ("意外保險", "意外保险", "意外保障", "傷殘", "伤残")),
     (("寿险", "壽險", "人寿", "人壽"), ("人壽", "人寿", "身故", "保障", "受益人")),
+    # 「保险产品有哪几类」这类分类题：讲义里通常写成「產品類別 / 產品類型 / 險種」，
+    # 不带这层扩展时，三个字的滑动窗口几乎对不上，只能靠「保險」「產品」乱撞。
+    (("哪几类", "哪幾類", "哪些类", "哪些類", "哪几种", "哪幾種", "分为几类", "分為幾類",
+      "产品分类", "產品分類", "产品类别", "產品類別", "产品种类", "產品種類", "产品类型", "產品類型",
+      "险种", "險種", "有哪些产品", "有哪些產品", "产品有哪些", "產品有哪些"),
+     ("产品类别", "产品类型", "产品种类", "产品分类", "险种", "人寿", "储蓄", "医疗", "危疾",
+      "意外", "投资相连", "年金")),
 ]
 W_EXPAND = 0.06
+
+#: 产品册里的免责声明/「重要事项」套话：匹配度高但没有信息量，降权处理
+_BOILERPLATE_MARKERS = (
+    "不应视作内容提及", "不應視作內容提及",
+    "有关财务需要分析及产品销售之重要事项", "有關財務需要分析及產品銷售之重要事項",
+    "此文件只在香港及澳门使用", "此文件只在香港及澳門使用",
+)
+BOILER_PENALTY = 0.15
+
+
+def is_boilerplate(text: str) -> bool:
+    """正文/规范形文本里是否只有产品册免责声明、『重要事项』这类套话。"""
+    return any(m in text for m in _BOILERPLATE_MARKERS)
+
+#: 口语提问里常见的开场白：只影响召回，不改变用户原问题（问题仍原样交给大模型）。
+#: 不剥掉「我是保险新手，请告诉我」这类字，BM25 / 向量会被这些对资料无意义的词占满。
+_LEAD_FILLER_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:你好|您好|嗨|hi|hello)[，,。！!、\s]*"
+    r"|(?:我(?:是|係|系))?[^，,。！？!?]{0,10}(?:新手|新人)[，,。！!？?\s]*"
+    r"|(?:请问一下|请问|請教一下|請教|我想问一下|我想問一下|我想问|我想問|我想知道"
+    r"|请告诉我|請告訴我|可以告诉我|可以告訴我|帮我看看|幫我看看|帮我|幫我|告诉我|告訴我)"
+    r"[，,。！!？?\s]*"
+    r")+",
+    re.IGNORECASE,
+)
+
+
+def strip_fillers(query: str) -> str:
+    """去掉开场白，留下真正用来检索的问题。剥完为空则退回原句。"""
+    q = (query or "").strip()
+    core = _LEAD_FILLER_RE.sub("", q, count=1).strip(" ，,。！!？?")
+    return core or q
 
 
 def expansion_terms(query: str) -> list[str]:
@@ -76,7 +118,7 @@ STOP_BIGRAMS = {
 }
 
 
-def _bm25(query_tokens: list[str], docs: list[dict]) -> list[float]:
+def _bm25(query_tokens: list[str], docs: list[dict], blobs: list[str] | None = None) -> list[float]:
     n = len(docs)
     if not n or not query_tokens:
         return [0.0] * n
@@ -85,8 +127,8 @@ def _bm25(query_tokens: list[str], docs: list[dict]) -> list[float]:
     #: 只对真正可能出现 query bigram 的块做 tokenize —— 语料上万块时差别是秒级。
     doc_tokens: list[list[str]] = []
     lengths: list[int] = []
-    for d in docs:
-        blob = normalize_for_match(d["text"] + " " + (d.get("heading") or ""))
+    for i, d in enumerate(docs):
+        blob = blobs[i] if blobs is not None else normalize_for_match(d["text"] + " " + (d.get("heading") or ""))
         if any(t in blob for t in query_tokens):
             toks = tokenize(blob)
             doc_tokens.append(toks)
@@ -206,6 +248,82 @@ def _fetch(
     return q(sql, p)
 
 
+def _probe_terms(query: str, extra: list[str]) -> list[str]:
+    """顺序扫描用的字面探针：提问二元组 + 扩展术语，简繁各一份。"""
+    terms = [t for t in tokenize(query) if t not in STOP_BIGRAMS and len(t) >= 2]
+    terms.extend(extra)
+    out: list[str] = []
+    seen: set[str] = set()
+    for t in terms:
+        for v in (t, to_traditional(t)):
+            v = v.lower()
+            if v and v not in seen:
+                seen.add(v)
+                out.append(v)
+    return out
+
+
+def _scan_candidates(
+    user: User,
+    space_ids: list[str] | None,
+    kinds: list[str] | None,
+    probes: list[str],
+    budget: int,
+    batch_size: int = 20000,
+) -> list[dict]:
+    """没有 FTS 索引时的全库候选召回（必须扫完整个库，不能只取前 N 行）。
+
+    按 rowid 分批流式扫描，正则一次匹配所有探针，命中块按「命中次数 + 标题加权」
+    留下最好的 budget 个，再交给后续的统一精排。438k 块约几秒，是可以接受的
+    降级档；生产环境应保持 FTS 索引开启（毫秒级召回）。
+    """
+    if not probes:
+        return []
+    pat = re.compile("|".join(re.escape(t) for t in sorted(probes, key=len, reverse=True)), re.IGNORECASE)
+    clause, params = doc_acl_clause(user, "c")
+    sql = (
+        "SELECT c.rowid AS _rid, c.id, c.doc_id, c.space_id, c.seq, c.heading, c.text, c.embedding, "
+        "       c.token_len, d.title, d.status, d.freshness_at, d.version, d.tags, "
+        "       s.name AS space_name, s.kind AS space_kind "
+        "  FROM chunk c "
+        "  JOIN document d ON d.id = c.doc_id "
+        "  JOIN knowledge_space s ON s.id = c.space_id "
+        f" WHERE {clause} AND d.status != 'archived' "
+    )
+    p = list(params)
+    if kinds:
+        sql += f" AND s.kind IN ({','.join(['?'] * len(kinds))})"
+        p.extend(kinds)
+    if space_ids:
+        sql += f" AND c.space_id IN ({','.join(['?'] * len(space_ids))})"
+        p.extend(space_ids)
+
+    heap: list[tuple[int, int, dict]] = []
+    last = 0
+    while True:
+        rows = q(sql + " AND c.rowid > ? ORDER BY c.rowid LIMIT ?", p + [last, batch_size])
+        if not rows:
+            break
+        last = rows[-1]["_rid"]
+        for r in rows:
+            body = r.get("text") or ""
+            head = f"{r.get('title') or ''} {r.get('heading') or ''}"
+            hb = len(pat.findall(body))
+            hh = len(pat.findall(head))
+            if not hb and not hh:
+                continue
+            cheap = hb + 2 * hh
+            item = (cheap, r["_rid"], r)
+            if len(heap) < budget:
+                heapq.heappush(heap, item)
+            elif cheap > heap[0][0]:
+                heapq.heapreplace(heap, item)
+        if len(rows) < batch_size:
+            break
+    heap.sort(key=lambda x: (-x[0], x[1]))
+    return [it[2] for it in heap]
+
+
 def retrieve(
     user: User,
     query: str,
@@ -219,31 +337,49 @@ def retrieve(
     query = (query or "").strip()
     if not query:
         return []
-    #: 候选预算与精排上限一致，保证 FTS 召回的块全部进入精排（顺序由精排决定）
+    #: 候选预算与精排上限一致，保证召回的块全部进入精排（顺序由精排决定）
     budget = max(limit, 800)
-    extra = expansion_terms(query)
-    docs = _fetch(user, space_ids, kinds, budget, _candidate_ids(query, budget, extra))
+    core = strip_fillers(query)
+    extra = expansion_terms(core)
+    candidate_ids = _candidate_ids(core, budget, extra)
+    if candidate_ids is None:
+        # FTS 不可用（DISABLE_FTS=1 / 索引缺失）：必须全库扫描，不能退化成 LIMIT 800
+        # 只取最早插入的块 —— 那样语料一多，后面的资料就永远检索不到。
+        docs = _scan_candidates(user, space_ids, kinds, _probe_terms(core, extra), budget)
+    else:
+        docs = _fetch(user, space_ids, kinds, budget, candidate_ids)
     if not docs:
         return []
 
-    qtokens = [t for t in tokenize(query) if t not in STOP_BIGRAMS]
+    qtokens = [t for t in tokenize(core) if t not in STOP_BIGRAMS]
     if not qtokens:
         return []
-    bm25 = _bm25(qtokens, docs)
-    qvec = embed_one(query)
+    blobs = [normalize_for_match(d["text"] + " " + (d.get("heading") or "")) for d in docs]
+    bm25 = _bm25(qtokens, docs, blobs)
+    qvec = embed_one(core)
     vec = [cosine(qvec, from_blob(d["embedding"])) for d in docs]
     qset = set(qtokens)
+    exp_terms = [t for t in extra if t]
 
     scored = []
     for i, d in enumerate(docs):
         bm_abs = min(1.0, bm25[i] / BM_SCALE)
         vec_abs = min(1.0, max(0.0, vec[i]) / VEC_SCALE)
-        blob = normalize_for_match(d["text"] + " " + (d.get("heading") or ""))
+        blob = blobs[i]
         head = normalize_for_match(f"{d['title']} {d.get('heading') or ''}")
         title_hit = 1.0 if any(t in head for t in qset if len(t) > 1) else 0.0
-        #: 口语→术语的召回加成只补给「确实讲到该术语」的块，不凭空抬分
-        expand_hit = 1.0 if any(t in blob for t in extra) else 0.0
+        #: 口语→术语的加成只补给「确实讲到该术语」的块，不凭空抬分。
+        #: 扩展词多的时候（如产品分类题同时带出险种词）按命中比例给分，命中的类别越多分越高。
+        if exp_terms:
+            n_expand = sum(1 for t in exp_terms if t in blob)
+            expand_hit = min(1.0, n_expand / min(4, len(exp_terms))) if n_expand else 0.0
+        else:
+            expand_hit = 0.0
         rel = W_BM * bm_abs + W_VEC * vec_abs + W_TITLE * title_hit + W_EXPAND * expand_hit
+        # 免责声明/「重要事项」段落几乎每份产品册都有，且塞满「保险产品」「产品类别」等词，
+        # 不压一下会把真正的正文挤下去（新手问分类时只会看到一堆法律声明）。
+        if is_boilerplate(blob):
+            rel = max(0.0, rel - BOILER_PENALTY)
 
         dtokens = set(tokenize(blob))
         coverage = len(qset & dtokens) / len(qset) if qset else 0.0
@@ -278,13 +414,21 @@ def dedupe(hits: list[dict], per_doc: int = 2) -> list[dict]:
 
     引用编号按块给，同一份文档出现三次会让 [1][2][3] 指向同一页，
     用户点开发现「来源重复」，会怀疑系统在凑数。
+
+    另外，同一段套话/问卷常被复制到几十份产品册里：不同 doc_id 但正文前 48 字
+    完全相同的块也只留第一条，否则「保险产品有哪几类」会拿到 6 条一模一样的选项。
     """
     seen: dict[str, int] = {}
+    seen_text: set[str] = set()
     out = []
     for h in hits:
+        key = normalize_for_match(h["text"])[:48]
+        if key in seen_text:
+            continue
         n = seen.get(h["doc_id"], 0)
         if n >= per_doc:
             continue
         seen[h["doc_id"]] = n + 1
+        seen_text.add(key)
         out.append(h)
     return out

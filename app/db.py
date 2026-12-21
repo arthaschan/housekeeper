@@ -204,10 +204,21 @@ def rebuild_fts() -> int:
             rows = c.execute(
                 "SELECT c.rowid, c.text, c.heading, d.title "
                 "FROM chunk c JOIN document d ON d.id = c.doc_id"
-            ).fetchall()
-            c.executemany(
-                "INSERT INTO chunk_fts(rowid, text, heading, title) VALUES (?,?,?,?)", rows
             )
+            # 分批取、分批提交：大库（几十万块）一次性 fetchall 会吃掉几百 MB 内存，
+            # 且单个大事务会把 WAL 撑得很大、中途失败就全白做。
+            done = 0
+            while True:
+                batch = rows.fetchmany(5000)
+                if not batch:
+                    break
+                c.executemany(
+                    "INSERT INTO chunk_fts(rowid, text, heading, title) VALUES (?,?,?,?)", batch
+                )
+                c.commit()
+                done += len(batch)
+                if done % 50000 < 5000:
+                    print(f"[db] FTS 索引重建中：{done} 块", flush=True)
             c.commit()
         return scalar("SELECT COUNT(*) FROM chunk_fts", default=0)
     except (sqlite3.OperationalError, sqlite3.DatabaseError) as e:
