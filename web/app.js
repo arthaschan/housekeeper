@@ -515,13 +515,6 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal
 /* ---------------- 工作台 ---------------- */
 // 工作台对话记在内存里：切到别的页再回来，刚才聊的内容还在。刷新页面才清空。
 let WB_CHAT = [];
-let WB_MODE = 'auto';
-const WB_MODES = [
-  ['auto', '自动'],
-  ['kb', '知识库问答'],
-  ['intel', '今日情报'],
-  ['schedule', '日程待办'],
-];
 const WB_SUGS = [
   { label: '怕锁太久', desc: '客户说怕锁太久，孩子要买房，怎么回应' },
   { label: '分红不确定', desc: '分红以后不一定有，怎么讲' },
@@ -565,15 +558,12 @@ async function pageWorkbench() {
               </div>
             </div>
           </div>
-          <div class="wb-modes" id="wbModes">
-            ${WB_MODES.map(([v, l]) => `<button type="button" data-mode="${v}" class="${WB_MODE === v ? 'on' : ''}">${l}</button>`).join('')}
-          </div>
           <div class="composer-wrap">
             <form class="composer" id="wbForm">
               <textarea id="wbQ" rows="1" placeholder="问一个客户场景、讲义里的做法…支持简体 / 繁體 / 粵語"></textarea>
               <button class="send" type="submit" title="发送（Enter）" aria-label="发送">↑</button>
             </form>
-            <div class="composer-foot">Enter 发送 · Shift+Enter 换行　资料类回答带出处；「自动」会按问题判断是查资料、看日程还是看情报。支持简体、繁體与粵語提问。</div>
+            <div class="composer-foot">Enter 发送 · Shift+Enter 换行　资料类回答带出处；系统会按问题判断是查资料、看日程还是看情报。支持简体、繁體与粵語提问。</div>
           </div>
         </div>
       </section>
@@ -689,13 +679,7 @@ async function pageWorkbench() {
   });
   const reset = $('#wbReset');
   if (reset) reset.onclick = () => { WB_CHAT = []; pageWorkbench(); };
-  document.querySelectorAll('#wbModes [data-mode]').forEach((b) => {
-    b.onclick = () => {
-      WB_MODE = b.dataset.mode;
-      document.querySelectorAll('#wbModes [data-mode]').forEach((x) => x.classList.toggle('on', x === b));
-    };
-  });
-  bindChat($('#wbForm'), $('#wbQ'), $('#wbLog'), WB_CHAT, { mode: () => WB_MODE });
+  bindChat($('#wbForm'), $('#wbQ'), $('#wbLog'), WB_CHAT);
   const pending = sessionStorage.getItem('pendingAsk');
   if (pending) {
     sessionStorage.removeItem('pendingAsk');
