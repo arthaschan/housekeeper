@@ -182,3 +182,31 @@ def test_hkma_hibor_and_aia_adapters_parse_official_payloads(monkeypatch):
     assert aia[0]["published_at"] == "2026-12-01"
     assert aia[0]["url"].startswith("https://www.aia.com/en/media-centre/press-releases/2026/")
     assert "AIA update" in aia[0]["title"]
+
+
+def test_daily_rates_are_collapsed_before_limit_so_event_items_survive(monkeypatch):
+    """10 天窗口的中间价与 HIBOR 不能把金管局新闻稿挤出候选上限。"""
+    from app.intel import compose
+
+    rows = []
+    for day in ("2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"):
+        rows.append({"title": f"人民币中间价 · {day}", "channel": "ccpr", "source_name": "中国货币网",
+                     "published_at": day, "url": f"https://a/{day}", "tier": 1, "summary": ""})
+        rows.append({"title": f"香港银行同业拆息（HIBOR）与银行体系总结余 · {day}", "channel": "hkma_hibor",
+                     "source_name": "香港金管局", "published_at": day, "url": "https://b", "tier": 1, "summary": "x"})
+    for i in range(5):
+        rows.append({"title": f"Federal Reserve issues enforcement action {i}", "channel": "fed_rss",
+                     "source_name": "美联储", "published_at": "2026-12-17", "url": f"https://c/{i}", "tier": 1, "summary": ""})
+    rows.append({"title": "Statistics of Payment Cards Issued in Hong Kong for Third Quarter 2026",
+                 "channel": "hkma_api", "source_name": "香港金管局", "published_at": "2026-12-18",
+                 "url": "https://d", "tier": 1, "summary": ""})
+
+    monkeypatch.setattr(compose, "q", lambda *a, **k: rows)
+    picked = compose.select_items("t1", "2026-12-12", "2026-12-21", limit=8)
+    titles = [p["title"] for p in picked]
+    assert "人民币中间价 · 2026-12-21" in titles
+    assert "香港银行同业拆息（HIBOR）与银行体系总结余 · 2026-12-21" in titles
+    assert any("Payment Cards" in t for t in titles), titles
+    # 每天都有的行情只留 1 条
+    assert sum(1 for t in titles if t.startswith("人民币中间价")) == 1
+    assert sum(1 for t in titles if t.startswith("香港银行同业拆息")) == 1

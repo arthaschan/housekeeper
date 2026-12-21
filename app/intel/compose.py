@@ -131,6 +131,18 @@ def select_items(tenant_id: str, day_from: str, day_to: str, *, limit: int = 14)
             continue
         kept.append(r)
 
+    # 每日行情（人民币中间价 / HIBOR 与总结余）只留窗口内最新一条。
+    # 10 天窗口里这两类就有 12~14 条，全算「有价值」会把金管局的支付卡统计、
+    # SVF 统计这类真正的新闻稿挤出 14 条候选上限，简报反而变空。
+    _DAILY = ("ccpr", "hkma_hibor")
+    _newest: dict[str, str] = {}
+    for r in kept:
+        ch = r.get("channel")
+        if ch in _DAILY and (r.get("published_at") or "") > _newest.get(ch, ""):
+            _newest[ch] = r.get("published_at") or ""
+    kept = [r for r in kept
+            if r.get("channel") not in _DAILY or (r.get("published_at") or "") == _newest.get(r.get("channel"))]
+
     # 有沟通价值的排前面，同级内保持时间倒序
     # 稳定排序：同类别内沿用 SQL 的日期倒序，不把最旧的翻上来
     kept.sort(key=lambda r: (0 if VALUABLE.search(r["title"]) else 1, r["tier"]))
