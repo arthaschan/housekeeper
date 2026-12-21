@@ -204,6 +204,15 @@ CREATE INDEX IF NOT EXISTS idx_event_owner ON calendar_event(tenant_id, owner_id
 CREATE INDEX IF NOT EXISTS idx_event_time ON calendar_event(tenant_id, starts_at);
 CREATE INDEX IF NOT EXISTS idx_event_shared ON calendar_event(tenant_id, visibility, source, starts_at);
 
+-- 手机日历订阅：每个成员一条私有只读链接（token 即凭证，独立于登录密码，可重置）
+CREATE TABLE IF NOT EXISTS calendar_feed (
+    employee_id TEXT PRIMARY KEY,
+    tenant_id   TEXT NOT NULL,
+    token       TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    rotated_at  TEXT DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS work_task (
     id          TEXT PRIMARY KEY,
     tenant_id   TEXT NOT NULL,

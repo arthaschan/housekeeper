@@ -6,7 +6,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from app import config
 from app.core.security import User, require, require_admin
+from app.modules import ics
 from app.modules import schedule as mod
 from app.modules.schedule_excel import (
     MAX_IMPORT_BYTES,
@@ -97,6 +99,91 @@ def shared_delete(eid: str, request: Request, user: User = Depends(current_user)
     require_admin(user)
     mod.delete_shared_event(user, eid, ip=client_ip(request))
     return {"ok": True}
+
+
+# ---------------- 个人日程：成员本人用 Excel 批量导入（仅本人可见） ----------------
+@router.get("/template")
+def personal_template(user: User = Depends(current_user)):
+    require(user, "schedule.write")
+    return Response(
+        content=build_template("personal"),
+        media_type=XLSX_MIME,
+        headers={"Content-Disposition": 'attachment; filename="personal-schedule-template.xlsx"'},
+    )
+
+
+@router.post("/import")
+async def personal_import(
+    request: Request,
+    file: UploadFile = File(...),
+    replace: str = Form("0"),
+    user: User = Depends(current_user),
+):
+    require(user, "schedule.write")
+    data = await file.read(MAX_IMPORT_BYTES + 1)
+    if len(data) > MAX_IMPORT_BYTES:
+        raise ValueError("文件超过 5MB，请拆分后再导入")
+    parsed = await run_in_threadpool(parse_workbook, data)
+    do_replace = str(replace).strip().lower() in ("1", "true", "yes", "on")
+    return await run_in_threadpool(
+        mod.import_personal_events,
+        user,
+        parsed,
+        replace=do_replace,
+        filename=file.filename or "",
+        ip=client_ip(request),
+    )
+
+
+# ---------------- 手机日历订阅：私有只读链接（token 即凭证） ----------------
+def _public_base(request: Request) -> str:
+    """拼订阅链接用的对外基地址：优先 PUBLIC_BASE_URL，否则按当前请求推断。"""
+    if config.PUBLIC_BASE_URL:
+        return config.PUBLIC_BASE_URL.rstrip("/")
+    return str(request.base_url).rstrip("/")
+
+
+def _feed_payload(request: Request, user: User) -> dict:
+    token = mod.get_feed_token(user)
+    url = f"{_public_base(request)}/api/calendar/feed/{token}.ics"
+    events = mod.feed_events(user)
+    shared = sum(1 for e in events if e.get("visibility") == "company")
+    return {
+        "url": url,
+        "webcal_url": "webcal://" + url.split("://", 1)[-1],
+        "shared": shared,
+        "personal": len(events) - shared,
+        "total": len(events),
+    }
+
+
+@router.get("/calendar-link")
+def calendar_link(request: Request, user: User = Depends(current_user)):
+    require(user, "schedule.write")
+    return _feed_payload(request, user)
+
+
+@router.post("/calendar-link/reset")
+def calendar_link_reset(request: Request, user: User = Depends(current_user)):
+    require(user, "schedule.write")
+    mod.reset_feed_token(user, ip=client_ip(request))
+    return _feed_payload(request, user)
+
+
+@router.get("/export.ics")
+def export_ics(user: User = Depends(current_user)):
+    """按当前登录态导出一次 .ics（共享 + 我的个人日程），用于单次导入或发给同事。"""
+    require(user, "schedule.write")
+    body = ics.build_calendar(mod.feed_events(user), cal_name=f"云舟日程 · {user.name}")
+    return Response(
+        content=body,
+        media_type="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="yunzhou-calendar.ics"',
+            "Cache-Control": "no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+        },
+    )
 
 
 @router.post("/events")

@@ -441,7 +441,7 @@ const NAV = [
 
 const TITLES = {
   workbench: ['工作台', '左边问 AI 助手，右边看日程、待办与最近产出'],
-  schedule: ['日程任务', '共享日程由后台 Excel 导入、全员可见；个人日程仅本人可见'],
+  schedule: ['日程任务', '共享日程由后台 Excel 导入、全员可见；个人日程仅本人可见，可新建 / Excel 导入 / 订阅到手机日历'],
   proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
   kb: ['培训知识库', '资料目录、导入与内容缺口；问答请到工作台 AI 助手'],
   intel: ['金融情报', '今日简报，直接读'],
@@ -584,6 +584,7 @@ async function pageWorkbench() {
             <span class="card-ico blue">${IC.calendar}</span>
             <h2>今日日程</h2><span class="sub">${esc(fmtDateCN(d.today))} · ${events.length} 项</span>
             <div class="spacer"></div>
+            <button class="btn sm ghost" id="wbCal" title="订阅到手机日历">手机日历</button>
             <button class="btn sm ghost" data-go2="#/schedule">打开</button>
           </div>
           <div class="card-b" id="wbEvents"></div>
@@ -681,6 +682,8 @@ async function pageWorkbench() {
   }
 
   document.querySelectorAll('[data-go2]').forEach((b) => { b.onclick = () => { location.hash = b.dataset.go2; }; });
+  const wbCal = $('#wbCal');
+  if (wbCal) wbCal.onclick = () => calendarSyncModal();
   document.querySelectorAll('[data-q]').forEach((b) => {
     b.onclick = () => { $('#wbQ').value = b.dataset.q; $('#wbForm').requestSubmit(); };
   });
@@ -1431,6 +1434,8 @@ async function pageSchedule() {
       <button class="btn sm ghost" id="nextW">下周 →</button>
       <span class="badge navy">${esc(start)} — ${esc(fmtDay(addDays(calBase, 6)))}</span>
       <div class="spacer"></div>
+      <button class="btn sm" id="calSync" title="把共享日程与我的个人日程订阅到手机日历">手机日历订阅</button>
+      <button class="btn sm" id="impCal" title="用 Excel 批量导入日程（个人 / 管理员可导入共享）">导入 Excel</button>
       <button class="btn sm" id="newTask">＋ 任务</button>
       <button class="btn sm primary" id="newEvent">＋ 个人日程</button>
     </div>
@@ -1444,9 +1449,9 @@ async function pageSchedule() {
       </div>
       <div class="card-b">
         <div class="sch-legend">
-          <span><i class="dot shared"></i>共享日程 · 全体成员可见</span>
-          <span><i class="dot mine"></i>个人日程 · 仅本人可见</span>
-          ${isAdmin ? '<div class="spacer"></div><button class="btn sm ghost" id="goImport">导入共享日程（Excel）</button>' : ''}
+          <span><i class="dot shared"></i>共享日程 · 全体成员可见（管理员用 Excel 批量导入）</span>
+          <span><i class="dot mine"></i>个人日程 · 仅本人可见（可新建或导入 Excel）</span>
+          ${isAdmin ? '<div class="spacer"></div><a href="#/admin/shared" class="tiny" style="color:var(--red)">管理后台 → 共享日程</a>' : ''}
         </div>
         <div class="week">${days.map((d) => {
           const ds = fmtDay(d);
@@ -1481,8 +1486,8 @@ async function pageSchedule() {
   document.querySelectorAll('[data-sf]').forEach((el) => {
     el.onclick = () => { SCH_FILTER = el.dataset.sf; pageSchedule(); };
   });
-  const goImport = $('#goImport');
-  if (goImport) goImport.onclick = () => { location.hash = '#/admin/shared'; };
+  $('#calSync').onclick = () => calendarSyncModal();
+  $('#impCal').onclick = () => importScheduleModal(isAdmin);
 
   document.querySelectorAll('[data-ev]').forEach((el) => {
     el.onclick = () => {
@@ -1616,6 +1621,187 @@ function taskModal(meta) {
   };
 }
 
+/* ---------------- 复制 / 下载 小工具 ---------------- */
+// HTTP 站点里 navigator.clipboard 不可用，必须保留 execCommand 兜底
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) { /* 走下方兜底 */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
+}
+
+async function downloadBlob(url, filename) {
+  const blob = await api(url, { blob: true });
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 1500);
+}
+
+/* ---------------- 手机日历订阅（只读 ICS 链接） ---------------- */
+function calShareText(url) {
+  return '【云舟 AI 工作站 · 日程订阅】\n'
+    + '这是我的日程订阅链接（只读，自动同步共享日程与我的个人日程）：\n'
+    + url + '\n'
+    + '添加方法：\n'
+    + '· iPhone：设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历 → 粘贴链接\n'
+    + '· Android：日历 App / Google 日历 → 设置或订阅管理 → 通过网址订阅 → 粘贴链接\n'
+    + '· Outlook：添加日历 → 从 Web 订阅 → 粘贴链接\n'
+    + '链接相当于密码，请勿转发到群里。';
+}
+
+async function calendarSyncModal() {
+  let d;
+  try { d = await api('/api/schedule/calendar-link'); } catch (e) { toast(e.message, true); return; }
+  const canShare = typeof navigator.share === 'function';
+  openModal(`
+    <div class="modal-h"><h3>手机日历订阅</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <div class="hint" style="margin-bottom:12px">添加后，手机自带日历会<b>自动刷新</b>「共享日程 + 我的个人日程」。单向只读：在手机上修改日程不会写回本系统。<b>链接相当于密码，请勿发到群里。</b></div>
+      <div class="field" style="margin-top:0"><span>我的专属订阅链接（只属于你本人）</span>
+        <div class="linkbox">
+          <input id="calUrl" readonly value="${esc(d.url)}">
+          <button class="btn primary sm" id="calCopy" style="white-space:nowrap">复制链接</button>
+        </div>
+      </div>
+      <div class="row wrap" style="gap:8px;margin-top:10px">
+        <button class="btn sm" id="calCopyWechat">复制分享说明（发微信）</button>
+        ${canShare ? '<button class="btn sm" id="calShare">系统分享…</button>' : ''}
+        <button class="btn sm" id="calDown">下载 .ics 文件</button>
+        <div class="spacer"></div>
+        <button class="btn sm danger" id="calReset">重置链接</button>
+      </div>
+      <div class="tiny muted" id="calCounts" style="margin-top:8px;line-height:1.7">当前链接包含：共享日程 ${d.shared || 0} 项、我的个人日程 ${d.personal || 0} 项。<br>在电脑上点「复制链接」后，打开微信粘贴发给「文件传输助手」或对方，在手机上点开 / 长按复制链接，再按下方步骤添加即可。</div>
+      <div class="sync-cols">
+        <div class="sync-col"><b>iPhone 自带日历</b><ol><li>设置 → 日历 → 账户</li><li>添加账户 → 其他</li><li>添加已订阅的日历</li><li>粘贴链接 → 下一步 → 存储</li></ol></div>
+        <div class="sync-col"><b>Android 手机</b><ol><li>Google 日历：网页版「其他日历 +」→ 通过网址添加</li><li>华为 / 小米 / OPPO 等：日历 → 设置 / 订阅管理 → 添加订阅 → 粘贴链接</li></ol></div>
+        <div class="sync-col"><b>Outlook / 电脑日历</b><ol><li>添加日历 → 从 Web 订阅</li><li>粘贴链接 → 导入</li></ol></div>
+      </div>
+    </div>`);
+  const input = $('#calUrl');
+  let url = d.url;
+  input.onclick = () => input.select();
+  $('#calCopy').onclick = async () => {
+    const ok = await copyText(url);
+    if (ok) { input.select(); toast('已复制订阅链接，去微信粘贴发送即可'); }
+    else { input.focus(); input.select(); toast('复制失败：请按 Ctrl+C（手机长按）复制选中的链接', true); }
+  };
+  $('#calCopyWechat').onclick = async () => {
+    const ok = await copyText(calShareText(url));
+    if (ok) toast('已复制分享说明，去微信粘贴发送即可');
+    else { input.focus(); input.select(); toast('复制失败：请手动选中链接复制', true); }
+  };
+  const sh = $('#calShare');
+  if (sh) sh.onclick = async () => {
+    try { await navigator.share({ title: '云舟日程订阅', text: calShareText(url), url }); } catch (e) { /* 用户取消分享 */ }
+  };
+  $('#calDown').onclick = async () => {
+    try { await downloadBlob('/api/schedule/export.ics', '云舟日程.ics'); toast('已下载 .ics，可发送到手机打开导入'); }
+    catch (e) { toast(e.message, true); }
+  };
+  $('#calReset').onclick = async () => {
+    if (!confirm('重置后旧链接立即失效，手机日历里已添加的订阅需要删掉并重新添加。确定重置？')) return;
+    try {
+      const nd = await api('/api/schedule/calendar-link/reset', { method: 'POST' });
+      url = nd.url; input.value = url;
+      $('#calCounts').innerHTML = `当前链接包含：共享日程 ${nd.shared || 0} 项、我的个人日程 ${nd.personal || 0} 项。<br>旧链接已失效，请重新复制新链接并重新添加到手机日历。`;
+      toast('已重置，请重新复制新链接');
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ---------------- Excel 批量导入（个人日程 / 管理员共享日程） ---------------- */
+function importResultHtml(r, label = '') {
+  const skipped = r.skipped || [];
+  return `<div class="imp-res">
+    <div class="row wrap" style="gap:8px">
+      <span class="badge ok">成功导入 ${r.added} 条${label}</span>
+      ${r.replaced ? `<span class="badge">已清空旧的导入日程 ${r.replaced} 条</span>` : ''}
+      ${skipped.length ? `<span class="badge danger">跳过 ${skipped.length} 行</span>` : ''}
+      <span class="tiny muted">文件共识别 ${(r.total || 0)} 行数据</span>
+    </div>
+    ${skipped.length ? `<table class="tbl" style="margin-top:10px"><thead><tr><th style="width:120px">Excel 行号</th><th>跳过原因</th></tr></thead><tbody>${skipped.map((s) => `<tr><td class="tiny">第 ${esc(s.row)} 行</td><td class="tiny">${esc(s.reason)}</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`;
+}
+
+function importScheduleModal(isAdmin) {
+  const block = (kind, title, desc, tplText, replaceText, btnLabel) => `
+    <div class="import-opt" data-kind="${kind}">
+      <h4>${title}</h4>
+      <div class="tiny muted" style="line-height:1.7">${desc}</div>
+      <div class="row wrap" style="gap:10px;margin:10px 0">
+        <button class="btn sm ghost" data-tpl="${kind}">${tplText}</button>
+        <label class="row" style="gap:6px;font-size:12.5px;color:var(--ink-2)"><input type="checkbox" data-replace="${kind}"> ${replaceText}</label>
+      </div>
+      <div class="drop" data-drop="${kind}">${btnLabel}（.xlsx，≤ 5MB，单次 ≤ 2000 行）<br>
+        <span class="tiny muted">列：标题 · 开始时间 · 结束时间 · 全天 · 类型 · 地点 · 备注（建议先下载模板）</span></div>
+      <input type="file" accept=".xlsx" hidden data-file="${kind}">
+      <div data-res="${kind}" style="margin-top:10px"></div>
+    </div>`;
+  openModal(`
+    <div class="modal-h"><h3>Excel 批量导入日程</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      ${block('personal', '导入为「我的个人日程」',
+        '仅你自己可见，导入后可随时修改 / 删除；适合把个人排期、客户回访计划一次导入。',
+        '下载个人日程模板', '导入前清空我此前导入的个人日程', '点击选择或拖入 Excel 文件')}
+      ${isAdmin ? block('shared', '导入为「共享日程」（仅管理员）',
+        '全体成员可见、只读；不影响任何人的个人日程。也可在「管理后台 → 共享日程」查看与删除已导入条目。',
+        '下载共享日程模板', '导入前清空此前 Excel 导入的共享日程（覆盖）', '点击选择或拖入 Excel 文件') : ''}
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>关闭</button></div>`, { wide: true });
+
+  const bind = (kind, endpoint, templateUrl, label, tplName) => {
+    const drop = document.querySelector(`[data-drop="${kind}"]`);
+    const file = document.querySelector(`[data-file="${kind}"]`);
+    const res = document.querySelector(`[data-res="${kind}"]`);
+    const repl = document.querySelector(`[data-replace="${kind}"]`);
+    const tplBtn = document.querySelector(`[data-tpl="${kind}"]`);
+    const doImport = async (f) => {
+      if (!f) return;
+      if (!/\.xlsx$/i.test(f.name)) { toast('仅支持 .xlsx；.xls 请先在 Excel 里另存为 .xlsx', true); return; }
+      if (f.size > 5 * 1024 * 1024) { toast('文件超过 5MB，请拆分后再导入', true); return; }
+      res.innerHTML = '<div class="empty"><b>正在导入…</b></div>';
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('replace', repl.checked ? '1' : '0');
+      try {
+        const r = await api(endpoint, { method: 'POST', body: fd, raw: true });
+        res.innerHTML = importResultHtml(r, label);
+        toast(`已导入 ${r.added} 条${label}` + ((r.skipped || []).length ? `，跳过 ${r.skipped.length} 行` : ''));
+        if (kind === 'shared') SHARED_LAST_RESULT = r;
+        pageSchedule();  // 刷新弹窗后面的日历
+      } catch (e) {
+        res.innerHTML = `<div class="hint">${esc(e.message)}</div>`;
+        toast(e.message, true);
+      }
+    };
+    drop.onclick = () => file.click();
+    drop.ondragover = (ev) => { ev.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = (ev) => { ev.preventDefault(); drop.classList.remove('over'); doImport(ev.dataTransfer.files && ev.dataTransfer.files[0]); };
+    file.onchange = () => { const f = file.files && file.files[0]; if (f) doImport(f); };
+    tplBtn.onclick = async () => {
+      try { await downloadBlob(templateUrl, tplName); } catch (e) { toast(e.message, true); }
+    };
+  };
+  bind('personal', '/api/schedule/import', '/api/schedule/template', '个人日程', '个人日程导入模板.xlsx');
+  if (isAdmin) bind('shared', '/api/schedule/shared/import', '/api/schedule/shared/template', '共享日程', '共享日程导入模板.xlsx');
+}
+
 /* ---------------- 管理后台 ---------------- */
 async function pageAdmin(tab = 'overview') {
   if (!can('admin.all') && !can('user.manage')) return errorPage(new Error('无权进入管理后台'));
@@ -1648,16 +1834,7 @@ function sharedWhen(e) {
 }
 
 function sharedResultHtml(r) {
-  const skipped = r.skipped || [];
-  return `<div class="imp-res">
-    <div class="row wrap" style="gap:8px">
-      <span class="badge ok">成功导入 ${r.added} 条</span>
-      ${r.replaced ? `<span class="badge">已清空旧的导入批次 ${r.replaced} 条</span>` : ''}
-      ${skipped.length ? `<span class="badge danger">跳过 ${skipped.length} 行</span>` : ''}
-      <span class="tiny muted">文件共识别 ${(r.total || 0)} 行数据</span>
-    </div>
-    ${skipped.length ? `<table class="tbl" style="margin-top:10px"><thead><tr><th style="width:120px">Excel 行号</th><th>跳过原因</th></tr></thead><tbody>${skipped.map((s) => `<tr><td class="tiny">第 ${esc(s.row)} 行</td><td class="tiny">${esc(s.reason)}</td></tr>`).join('')}</tbody></table>` : ''}
-  </div>`;
+  return importResultHtml(r, '共享日程');
 }
 
 async function adminShared(body) {
@@ -1666,8 +1843,10 @@ async function adminShared(body) {
   const res = SHARED_LAST_RESULT;
   body.innerHTML = `
     <section class="card" style="margin-bottom:16px">
-      <div class="card-h"><h2>批量导入共享日程</h2><span class="sub">Excel 导入后全体成员可见（只读）；不影响成员的个人日程</span></div>
+      <div class="card-h"><h2>批量导入共享日程</h2><span class="sub">Excel 导入后全体成员可见（只读）；不影响成员的个人日程</span>
+        <div class="spacer"></div><button class="btn sm" id="sharedCalSync">我的手机日历订阅</button></div>
       <div class="card-b">
+        <div class="hint" style="margin-bottom:12px">成员的<b>个人日程</b>由成员本人在「日程任务 → 导入 Excel」导入（仅本人可见）；这里只管理<b>全员可见的共享日程</b>。</div>
         <div class="row wrap" style="gap:14px;margin-bottom:12px">
           <button class="btn sm ghost" id="dlTpl">下载 Excel 模板</button>
           <label class="row" style="gap:6px;font-size:12.5px;color:var(--ink-2)"><input type="checkbox" id="impReplace"> 导入前清空此前 Excel 导入的共享日程（覆盖）</label>
@@ -1706,15 +1885,11 @@ async function adminShared(body) {
   };
   file.onchange = () => { const f = file.files && file.files[0]; if (f) importSharedFile(f, body); };
 
+  const shCal = $('#sharedCalSync');
+  if (shCal) shCal.onclick = () => calendarSyncModal();
   $('#dlTpl').onclick = async () => {
-    try {
-      const blob = await api('/api/schedule/shared/template', { blob: true });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = '共享日程导入模板.xlsx';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-    } catch (e) { toast(e.message, true); }
+    try { await downloadBlob('/api/schedule/shared/template', '共享日程导入模板.xlsx'); }
+    catch (e) { toast(e.message, true); }
   };
   body.querySelectorAll('[data-delshared]').forEach((btn) => {
     btn.onclick = async () => {
@@ -1837,6 +2012,17 @@ async function adminOverview(body) {
          ['方案', o.proposals, '份'], ['简报', o.briefs, '篇'], ['AI 调用', o.ai_calls, '次']]
         .map(([k, v, u]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('')}
     </div>
+    <section class="card" style="margin-bottom:16px">
+      <div class="card-h"><h2>日程管理</h2><span class="sub">共享日程批量导入 · 手机日历订阅</span></div>
+      <div class="card-b">
+        <div class="row wrap" style="gap:10px">
+          <button class="btn primary sm" id="admGoShared">批量导入共享日程（Excel）</button>
+          <button class="btn sm" id="admCalSync">我的手机日历订阅链接</button>
+          <a class="btn sm ghost" href="#/schedule">去日程任务页</a>
+        </div>
+        <div class="tiny muted" style="margin-top:8px;line-height:1.7">共享日程导入后全体成员可见（只读）；成员的个人日程由成员本人在「日程任务 → 导入 Excel」导入，仅本人可见。每个成员都可在「日程任务 → 手机日历订阅」获取自己的订阅链接。</div>
+      </div>
+    </section>
     <section class="card">
       <div class="card-h"><h2>最近的模型调用</h2><span class="sub">累计 ¥${o.ai_cost || 0}</span></div>
       <div class="card-b tight">
@@ -1851,6 +2037,8 @@ async function adminOverview(body) {
           </tr>`).join('')}</tbody></table>` : '<div class="empty">还没有调用记录。未配置密钥时，所有请求走本地引擎。</div>'}
       </div>
     </section>`;
+  $('#admGoShared').onclick = () => { location.hash = '#/admin/shared'; };
+  $('#admCalSync').onclick = () => calendarSyncModal();
 }
 
 async function adminUsers(body) {

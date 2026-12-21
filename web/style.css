@@ -632,6 +632,31 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
 .sch-legend .dot.mine { background: var(--c-purple); }
 .imp-res { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px; background: #fbfcfd; }
 
+/* 手机日历订阅弹窗 + Excel 导入弹窗 */
+.linkbox { display: flex; gap: 8px; align-items: stretch; }
+.linkbox input {
+  flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px;
+  background: #f7f9fa; color: var(--ink); font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.linkbox input:focus { outline: none; border-color: var(--red); background: #fff; }
+.sync-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.sync-col {
+  border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px;
+  background: #fbfcfd; font-size: 12px; line-height: 1.7; color: var(--ink-2);
+}
+.sync-col b { display: block; color: var(--ink); font-size: 12.5px; margin-bottom: 3px; }
+.sync-col ol { margin: 0; padding-left: 16px; }
+.sync-col li + li { margin-top: 2px; }
+.import-opt { border: 1px solid var(--line-2); border-radius: 14px; padding: 14px; background: #fff; }
+.import-opt + .import-opt { margin-top: 12px; }
+.import-opt h4 { margin: 0 0 4px; font-size: 13.5px; color: var(--ink); }
+@media (max-width: 640px) {
+  .sync-cols { grid-template-columns: 1fr; }
+  .linkbox { flex-direction: column; }
+  .linkbox .btn { width: 100%; padding: 9px 10px; }
+}
+
 /* ---------------- 管理 ---------------- */
 .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
 .model-card { padding: 16px 18px; }

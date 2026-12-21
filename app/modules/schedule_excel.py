@@ -1,4 +1,4 @@
-"""共享日程 Excel 解析与模板生成（仅供管理员后台批量导入使用）。
+"""日程 Excel 解析与模板生成（共享日程由管理员导入，个人日程由成员本人导入）。
 
 表格约定（第一行表头，列顺序不限，列名可用常见别名）：
     标题 | 开始时间 | 结束时间 | 全天 | 类型 | 地点 | 备注
@@ -216,15 +216,20 @@ def parse_workbook(data: bytes) -> dict:
         wb.close()
 
 
-def build_template() -> bytes:
-    """生成导入模板：第一个表是空白填写区 + 两条示例，第二个表是填写说明。"""
+def build_template(scope: str = "shared") -> bytes:
+    """生成导入模板：第一个表是空白填写区 + 两条示例，第二个表是填写说明。
+
+    scope='shared' 供管理员在后台导入共享日程；scope='personal' 供成员导入仅自己可见的个人日程。
+    """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
 
+    personal = scope == "personal"
+    sheet_name = "个人日程" if personal else "共享日程"
     wb = Workbook()
     ws = wb.active
-    ws.title = "共享日程"
+    ws.title = sheet_name
     ws.append(HEADERS)
     head_fill = PatternFill("solid", fgColor="D31145")
     for idx in range(1, len(HEADERS) + 1):
@@ -239,15 +244,20 @@ def build_template() -> bytes:
     ws.freeze_panes = "A2"
 
     info = wb.create_sheet("填写说明")
+    scope_line = (
+        "7. 导入后仅你自己可见，可随时在「日程任务」修改或删除；共享日程由管理员在「管理后台 → 共享日程」导入。"
+        if personal
+        else "7. 导入后全体成员可见，成员只能查看；修改或删除请回到「管理后台 → 共享日程」。"
+    )
     lines = [
-        ["共享日程导入说明"],
-        ["1. 在「共享日程」表里填写，第一行表头不要改；示例两行可直接删除或覆盖。"],
+        [("个人日程" if personal else "共享日程") + "导入说明"],
+        [f"1. 在「{sheet_name}」表里填写，第一行表头不要改；示例两行可直接删除或覆盖。"],
         ["2. 必填：标题、开始时间；其余列可留空。"],
         ["3. 时间示例：2026-12-21 09:30（也支持 2026/12/21 09:30、Excel 日期单元格）。只填日期按全天处理。"],
         ["4. 结束时间留空：定时日程默认 +1 小时，全天默认 +1 天；填了则必须晚于开始时间。"],
         ["5. 全天：填 是 / 否。"],
         ["6. 类型可填：工作 / 会议 / 培训 / 客户 / 私人（留空按「工作」）。"],
-        ["7. 导入后全体成员可见，成员只能查看；修改或删除请回到「管理后台 → 共享日程」。"],
+        [scope_line],
         ["8. 单次最多 2000 行、文件不超过 5MB；只支持 .xlsx，.xls 请先另存为 .xlsx。"],
         ["9. 有问题的行会被跳过并在导入结果里列出行号和原因，不影响其他行入库。"],
     ]

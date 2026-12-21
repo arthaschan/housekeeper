@@ -15,7 +15,7 @@ from app import config, scheduler, webstatic
 from app.core.security import PermissionDenied
 from app.db import init_db, is_seeded
 from app.llm import registry
-from app.routers import admin, auth, intel, kb, models, proposal, schedule, system, workbench
+from app.routers import admin, auth, calendar_feed, intel, kb, models, proposal, schedule, system, workbench
 from app.routers.deps import domain_error_handler, permission_error_handler
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -81,6 +81,7 @@ for r in (
     proposal.router,
     intel.router,
     schedule.router,
+    calendar_feed.router,
     models.router,
     admin.router,
     system.router,

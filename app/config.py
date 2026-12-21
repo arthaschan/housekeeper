@@ -32,6 +32,9 @@ PORT = int(_env("PORT", "8030"))
 #: 部署排障用：确认线上跑的是哪一版
 BUILD_ID = _env("BUILD_ID", "2026-12-02-ws-v1")
 
+#: 对外访问地址（如 https://ws.example.com）：手机日历订阅链接用它拼；留空则按请求 Host 自动推断
+PUBLIC_BASE_URL = _env("PUBLIC_BASE_URL", "")
+
 DATA_DIR = Path(_env("DATA_DIR", "data"))
 if not DATA_DIR.is_absolute():
     DATA_DIR = ROOT / DATA_DIR
