@@ -114,6 +114,33 @@ def is_mpf_list_query(question: str) -> bool:
     return bool(_MPF_RE.search(q)) and bool(_MPF_LIST_RE.search(q))
 
 
+#: 跨产品对比/区别类问法要同时看两边资料，不能只留强积金
+_COMPARE_RE = re.compile(r"区别|分別|分别|差异|差異|对比|對比|比较|比較|不同|vs\.?|还是|還是", re.IGNORECASE)
+
+
+def _mpf_focus(hits: list[dict], question: str) -> list[dict]:
+    """提到强积金且不是跨产品对比时，只用讲强积金/MPF 的资料。
+
+    踩过的坑：问「请带出强积金的产品小册子」，「产品小册子 / PTA 号」这类词
+    把投资相连计划的文件编号表排到最前，答案只好解释一堆与强积金无关的
+    PTA 编号（编号表还是从 PDF 表格里抠出来的，看不出行列关系）。
+    过滤后若无命中再退回原始结果，避免把「强积金」问死。
+    """
+    q = question or ""
+    if not _MPF_RE.search(q) or _COMPARE_RE.search(q):
+        return hits
+
+    def is_mpf(h: dict) -> bool:
+        tags = h.get("tags") or ""
+        if isinstance(tags, (list, tuple)):
+            tags = " ".join(tags)
+        blob = f"{h.get('title') or ''} {h.get('text') or ''} {tags}"
+        return bool(_MPF_RE.search(blob))
+
+    kept = [h for h in hits if is_mpf(h)]
+    return kept if kept else hits
+
+
 def mpf_evidence(hits: list[dict], limit: int = 2) -> list[dict]:
     """从候选里挑出「强积金计划总览」与「成分基金名单」两段（排除免责声明套话）。"""
     fund_best: tuple[int, dict] | None = None
@@ -339,18 +366,19 @@ def answer(
     mpf_list = False
     if is_taxonomy_query(question):
         # 总览题：取更多候选，挑出真正在列举分类的段落放在最前，再补普通检索结果
-        all_hits = retrieve(user, question, space_ids=space_ids, top_k=200)
+        all_hits = _mpf_focus(retrieve(user, question, space_ids=space_ids, top_k=200), question)
         evidence = classification_evidence(all_hits)
         hits = dedupe(evidence + dedupe(all_hits))[:top_k]
         catalog_text = product_catalog(user, space_ids)
     elif is_mpf_list_query(question):
         # 强积金总览题：把「计划总览 + 成分基金名单」放在最前，再补普通检索结果
         mpf_list = True
-        all_hits = retrieve(user, question, space_ids=space_ids, top_k=200)
+        all_hits = _mpf_focus(retrieve(user, question, space_ids=space_ids, top_k=200), question)
         evidence = mpf_evidence(all_hits)
         hits = dedupe(evidence + dedupe(all_hits))[:top_k]
     else:
-        hits = dedupe(retrieve(user, question, space_ids=space_ids, top_k=max(top_k, 12)))[:top_k]
+        raw_hits = retrieve(user, question, space_ids=space_ids, top_k=max(top_k, 12))
+        hits = dedupe(_mpf_focus(raw_hits, question))[:top_k]
 
     if not hits:
         res = {
@@ -434,6 +462,12 @@ def answer(
             "供款/账户类型（强制性供款、自愿性供款、可扣税自愿性供款等）与注意事项。"
             "若不同年份资料的基金名单不一致，以最新计划说明书/主要计划资料文件为准并说明旧资料年份。\n"
         )
+    system += (
+        "9. 用户说「带出 / 给我 / 发我 / 找某份文件（小册子、表格、讲义等）」时：先用一句话说清资料库中有没有这份文件；"
+        "有就直接列出该资料的名称与目录/关键内容，并提示点击引用可看原文；"
+        "只有相近资料时，说明「没有 X，但有 Y」，再给出 Y 的内容；"
+        "不要拿其他产品线的文件编号表（如 PTA / ADD 编号）充数——那些编号只是原文里的文字，不是下载链接。\n"
+    )
 
     user_content = f"【资料】\n{context}\n\n"
     if catalog_text:

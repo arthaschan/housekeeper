@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.3';
+const APP_VER = '1.5.4';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -806,6 +806,10 @@ async function openSourceView(docId, seq) {
       <div class="chunk-t">${esc(c.text)}</div>
     </div>`;
   const samePage = chunks.filter((c) => hit.heading && c.heading === hit.heading);
+  // PDF 里的表格经文字提取后会变成「一行一个编号/短词」，看不出行列关系。
+  // 这种片段如实提示，别让用户以为编号是可点的链接或文件入口。
+  const lines = String(hit.text || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const codeLike = lines.length >= 6 && lines.filter((x) => /^[A-Z]{2,6}\d{4,}([.\-/][0-9A-Za-z]+)*$/.test(x) || x.length <= 8).length / lines.length >= 0.5;
   openModal(`
     <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
     <div class="modal-b">
@@ -815,6 +819,7 @@ async function openSourceView(docId, seq) {
         ${hit.heading ? `<span>${esc(hit.heading)}</span>` : ''}
       </div>
       <p class="src-note">下面展示的是入库时保存的<strong>脱敏文字版</strong>（从原始文件提取而成），不是原始 PDF 文件本身；页码标题以提取时的标记为准。</p>
+      ${codeLike ? '<p class="src-warn">这段文字像是从表格/编号页提取的：一行一个编号，列与列的关系在文字提取时已丢失。像 PTA999229.1214、ADD000092.1214 这样的编号只是原文里的文字，不是可点击的链接；原始 PDF 不在资料库内，无法从这里打开。</p>' : ''}
       <div class="src-label">引用片段</div>
       <div class="src-excerpt">${esc(hit.text)}</div>
       ${samePage.length > 1 ? `<div class="src-label" style="margin-top:14px">同一页的段落（共 ${samePage.length} 段，引用段已高亮）</div>

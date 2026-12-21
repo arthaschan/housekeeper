@@ -281,3 +281,17 @@ def test_citations_carry_chunk_id_and_seq_for_source_view(client, monkeypatch):
     assert c["doc_id"] == "d7"
     assert c["chunk_id"] == "c7"
     assert c["seq"] == 42
+
+
+def test_mpf_focus_drops_other_product_lines_without_blocking_comparisons():
+    """强积金问题只用强积金资料；跨产品对比不过滤；过滤后为空要退回。"""
+    from app.rag.answer import _mpf_focus
+
+    hits = [
+        {"title": "[强积金] aia_x", "text": "友邦强积金优选计划", "tags": "[]"},
+        {"title": "[投资相连计划] aia_y", "text": "產品小冊子 PTA999229.1214", "tags": "[]"},
+    ]
+    kept = _mpf_focus(hits, "请带出强积金的产品小册子")
+    assert [h["title"] for h in kept] == ["[强积金] aia_x"]
+    assert len(_mpf_focus(hits, "强积金和投资相连有什么区别")) == 2
+    assert len(_mpf_focus([hits[1]], "强积金有哪些")) == 1
