@@ -887,7 +887,9 @@ async function openSourceView(docId, seq) {
   // PDF 里的表格经文字提取后会变成「一行一个编号/短词」，看不出行列关系。
   // 这种片段如实提示，别让用户以为编号是可点的链接或文件入口。
   const lines = String(hit.text || '').split('\n').map((x) => x.trim()).filter(Boolean);
-  const codeLike = lines.length >= 6 && lines.filter((x) => /^[A-Z]{2,6}\d{4,}([.\-/][0-9A-Za-z]+)*$/.test(x) || x.length <= 8).length / lines.length >= 0.5;
+  // 只有确实含多个 PTA/ADD 类文件编号时才当作「编号表」，普通正文不弹提示
+  const codeLines = lines.filter((x) => /^[A-Z]{2,8}\d{3,}([.\-/][0-9A-Za-z]+)*$/.test(x)).length;
+  const codeLike = codeLines >= 3;
   const sheet = codeLike ? parseCodeSheet(hit.text) : null;
   openModal(`
     <div class="modal-h"><h3>${esc(prettyTitle(d.title))}</h3><button class="x" data-close>×</button></div>
