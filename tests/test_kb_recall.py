@@ -148,3 +148,108 @@ def test_product_catalog_reads_series_tags_and_answer_injects_it(client, monkeyp
     finally:
         for doc_id in docs:
             delete_document(doc_id)
+
+
+def test_search_core_strips_question_words_and_mpf_expansion():
+    """问法（有哪些/什么/怎么）只应剥离，不应把全库含「有哪些」的讲义顶上来。"""
+    from app.rag.search import search_core
+
+    assert search_core(strip_fillers("强积金有哪些")) == "强积金"
+    assert search_core("强积金基金有哪些") == "强积金基金"
+    assert search_core("保险产品有哪几类") == "保险产品"
+    assert search_core("重疾险和医疗险有什么区别") == "重疾险和医疗险"
+    assert search_core("AIA 有哪些储蓄产品") == "AIA 储蓄产品"
+    assert search_core("強積金有邊啲基金") == "強積金 基金"
+    # 强积金问题不套用保险产品分类扩展（否则会把医疗/人寿资料拉进来）
+    extra = expansion_terms("强积金产品有哪些")
+    assert "强积金" in extra and "成分基金" in extra and "mpf" in extra
+    assert "险种" not in extra and "人寿" not in extra
+    # 保险产品分类题仍保留险种扩展
+    tax_extra = expansion_terms("保险产品有哪几类")
+    assert "产品类别" in tax_extra and "重疾" in tax_extra
+
+
+def test_mpf_list_query_and_evidence():
+    from app.rag.answer import is_mpf_list_query, mpf_evidence
+
+    assert is_mpf_list_query("强积金有哪些") is True
+    assert is_mpf_list_query("强积金基金有哪些") is True
+    assert is_mpf_list_query("MPF 有哪些計劃") is True
+    assert is_mpf_list_query("强积金供款怎样计算") is False
+
+    boiler = "此文件只在香港及澳门使用，不应视作内容提及的任何保险产品之邀请或建议或要约。"
+    overview = {
+        "doc_id": "d1", "chunk_id": "c1", "title": "主要计划资料文件", "heading": "第 1 页",
+        "text": "受托人：友邦(信托)有限公司 友邦强积金优选计划 成分基金数目：21个 本主要计划资料文件",
+    }
+    fundlist = {
+        "doc_id": "d2", "chunk_id": "c2", "title": "友邦强积金优选计划 成员资料册", "heading": "第 3 页",
+        "text": "股票基金 • 美洲基金 • 亚欧基金 • 中港基金 • 全球基金；固定入息基金 • 亚洲债券基金 • 环球债券基金 • 强积金保守基金 • 保证组合",
+    }
+    noisy = {
+        "doc_id": "d3", "chunk_id": "c3", "title": "MDRT 冲刺营培训", "heading": "4.客户可能会有哪些疑虑",
+        "text": "解决疑虑 客户可能会有哪些疑虑 强积金 友邦强积金优选计划 成分基金数目：21个",
+    }
+    boiler_hit = {
+        "doc_id": "d4", "chunk_id": "c4", "title": "产品册声明", "heading": "",
+        "text": boiler + " 美洲基金 亚欧基金 中港基金 全球基金 亚洲债券基金 环球债券基金 强积金保守基金 保证组合 增长组合 均衡组合",
+    }
+    ev = mpf_evidence([noisy, boiler_hit, fundlist, overview])
+    assert [h["chunk_id"] for h in ev] == ["c1", "c2"]
+
+
+def test_mpf_list_answer_prepends_evidence_and_prompt(client, monkeypatch):
+    from app.rag.answer import answer
+
+    hits = [
+        {
+            "doc_id": "d1", "chunk_id": "c1", "space_id": "s", "space_name": "培训知识库",
+            "space_kind": "training", "title": "[强积金] aia_8e5f4bea44", "heading": "第 1 页",
+            "text": "友邦强积金优选计划 成分基金数目：21个 本主要计划资料文件",
+            "version": 1, "freshness_at": "", "tags": "[]",
+            "score": 0.9, "bm25": 0.8, "vector": 0.9, "coverage": 0.8, "expanded": False,
+        },
+        {
+            "doc_id": "d2", "chunk_id": "c2", "space_id": "s", "space_name": "培训知识库",
+            "space_kind": "training", "title": "[强积金] aia_cb539760a0", "heading": "第 3 页",
+            "text": "友邦强积金优选计划：美洲基金、亚欧基金、中港基金、全球基金、亚洲债券基金、环球债券基金、强积金保守基金、保证组合、增长组合、均衡组合、核心累积基金、65岁后基金",
+            "version": 1, "freshness_at": "", "tags": "[]",
+            "score": 0.8, "bm25": 0.7, "vector": 0.8, "coverage": 0.7, "expanded": False,
+        },
+        {
+            "doc_id": "d3", "chunk_id": "c3", "space_id": "s", "space_name": "培训知识库",
+            "space_kind": "training", "title": "MDRT 冲刺营培训", "heading": "4.客户可能会有哪些疑虑",
+            "text": "解决疑虑 客户可能会有哪些疑虑 强积金 友邦强积金优选计划 成分基金数目：21个",
+            "version": 1, "freshness_at": "", "tags": "[]",
+            "score": 0.95, "bm25": 0.9, "vector": 0.9, "coverage": 0.9, "expanded": False,
+        },
+    ]
+    captured = {}
+
+    class _Res:
+        text = "强积金计划为友邦强积金优选计划，共 21 个成分基金 [1][2]。"
+        model = "mock"
+        status = "ok"
+        cost_cny = 0.0
+
+    def fake_retrieve(user, question, **kw):
+        return list(hits)
+
+    def fake_chat(task, messages, **kw):
+        captured["system"] = messages[0]["content"]
+        captured["user"] = messages[1]["content"]
+        return _Res()
+
+    monkeypatch.setattr("app.rag.answer.retrieve", fake_retrieve)
+    monkeypatch.setattr("app.rag.answer.gateway.chat", fake_chat)
+    res = answer(_user(), "强积金有哪些", kinds=["training"])
+    assert captured, "强积金总览题应进入大模型调用"
+    assert "强积金有哪些" in captured["system"]
+    assert "第一部分" not in captured["system"]
+    # 证据块被提到最前：第一段是计划总览，第二段是基金名单（不是噪声最多的 MDRT）
+    first_ctx = captured["user"].split("[2]")[0]
+    assert "成分基金数目" in first_ctx
+    second_part = captured["user"].split("[2]")[1].split("[3]")[0]
+    assert "美洲基金" in second_part
+    assert "MDRT" not in captured["user"].split("[1]")[0]
+    assert res["citations"] and res["citations"][0]["title"].endswith("aia_8e5f4bea44")

@@ -16,7 +16,7 @@ from app import config
 from app.core.security import User, audit
 from app.db import q
 from app.llm import gateway
-from app.rag.search import dedupe, is_boilerplate, retrieve
+from app.rag.search import dedupe, is_boilerplate, retrieve, search_core, strip_fillers
 from app.rag.zh import detect_locale, localize, normalize_for_match, to_traditional
 
 #: 语料换成真实网盘后，命中分整体偏低（闲聊约 0.10，真实提问约 0.40~0.55），
@@ -81,6 +81,72 @@ _TAX_ENUM = (
 
 def is_taxonomy_query(question: str) -> bool:
     return bool(_TAXONOMY_RE.search(question or ""))
+
+
+# ---------------------------------------------------------------- 强积金总览题
+# 「强积金有哪些」这类问法很常见，但语料里没有一句「强积金有 A、B、C」：
+# 计划名称、21 个成分基金名单、供款/账户类型散在主要计划资料文件、
+# 强积金计划说明书（3.1 计划结构 / 3.2 成分基金列表）与成员资料册里。
+# 只靠字面检索按「强积金」召回，排前面的大多是各种通告与表格；
+# 所以和产品分类题一样单独走一条：从候选中挑出「计划总览」与「基金名单」两段置顶。
+_MPF_RE = re.compile(r"(?:强积金|強積金|mpf|积金易|積金易)", re.IGNORECASE)
+_MPF_LIST_RE = re.compile(
+    r"有哪些|哪些|有邊啲|有边啲|有咩|有乜|有哪|邊啲|边啲|有什麼|有什么|有啥|"
+    r"清单|清單|列表|列出|包括|种类|種類|类别|類別|类型|類型|哪几|哪幾|哪一?[个個种種类類隻只]"
+)
+
+#: 友邦强积金优选计划的成分基金（用于识别「基金名单」段落，不做答案生成）
+_MPF_FUNDS = tuple(
+    normalize_for_match(f)
+    for f in (
+        "美洲基金", "亞歐基金", "中港基金", "全球基金", "亞洲債券基金", "環球債券基金",
+        "強積金保守基金", "中港動態資產配置基金", "基金經理精選退休基金", "亞洲股票基金",
+        "歐洲股票基金", "大中華股票基金", "北美股票基金", "綠色退休基金", "保證組合",
+        "增長組合", "均衡組合", "穩定資本組合", "核心累積基金", "65歲後基金", "退休收益基金",
+    )
+)
+_MPF_LIST_SIGNALS = ("成分基金列表", "計劃結構", "计划结构", "成分基金數目", "成分基金数目", "成分基金名稱", "成分基金名称")
+_MPF_OVERVIEW_SIGNALS = ("主要計劃資料文件", "主要计划资料文件", "強積金計劃說明書", "强积金计划说明书", "成員資料冊", "成员资料册")
+
+
+def is_mpf_list_query(question: str) -> bool:
+    q = question or ""
+    return bool(_MPF_RE.search(q)) and bool(_MPF_LIST_RE.search(q))
+
+
+def mpf_evidence(hits: list[dict], limit: int = 2) -> list[dict]:
+    """从候选里挑出「强积金计划总览」与「成分基金名单」两段（排除免责声明套话）。"""
+    fund_best: tuple[int, dict] | None = None
+    overview_best: tuple[int, dict] | None = None
+    seen: set[str] = set()
+    for h in hits:
+        blob = normalize_for_match(f"{h['text']} {h.get('heading') or ''}")
+        if is_boilerplate(blob):
+            continue
+        fp = blob[:48]
+        if fp in seen:
+            continue
+        funds = sum(1 for f in _MPF_FUNDS if f and f in blob)
+        list_sig = sum(1 for k in _MPF_LIST_SIGNALS if normalize_for_match(k) in blob)
+        # 基金名单：列举的基金名称越多越好，带「成分基金列表 / 计划结构」抬头加分
+        if funds >= 8 or (list_sig and funds >= 4):
+            score = funds * 2 + list_sig * 6
+            if fund_best is None or score > fund_best[0]:
+                fund_best = (score, h)
+                seen.add(fp)
+                continue
+        # 计划总览：写明计划名称与成分基金数目的那一段
+        if "友邦强积金优选计划" in blob and "成分基金数目" in blob:
+            score = 10 + sum(1 for k in _MPF_OVERVIEW_SIGNALS if normalize_for_match(k) in blob)
+            if overview_best is None or score > overview_best[0]:
+                overview_best = (score, h)
+                seen.add(fp)
+    out = []
+    if overview_best:
+        out.append(overview_best[1])
+    if fund_best:
+        out.append(fund_best[1])
+    return out[:limit]
 
 
 def product_catalog(user: User, space_ids: list[str] | None) -> str:
@@ -220,7 +286,7 @@ def _extractive_answer(question: str, hits: list[dict], locale: str = "zh-hans")
 
     #: 去掉「怎么 / 什么 / 可以」这类虚词，否则几乎每句话都算「命中」，
     #: 答案会摘录到完全不相干的句子。
-    qset = set(tokenize(question)) - STOP_BIGRAMS
+    qset = set(tokenize(search_core(strip_fillers(question)))) - STOP_BIGRAMS
     picked: list[tuple[float, str, int]] = []
     for idx, h in enumerate(hits[:3], 1):
         for sent in _SENT_SPLIT.split(_flatten(h["text"])):
@@ -270,12 +336,19 @@ def answer(
     spaces = _spaces(list(kinds) if kinds else None)
     space_ids = [s["id"] for s in spaces] if spaces else None
     catalog_text = ""
+    mpf_list = False
     if is_taxonomy_query(question):
         # 总览题：取更多候选，挑出真正在列举分类的段落放在最前，再补普通检索结果
         all_hits = retrieve(user, question, space_ids=space_ids, top_k=200)
         evidence = classification_evidence(all_hits)
         hits = dedupe(evidence + dedupe(all_hits))[:top_k]
         catalog_text = product_catalog(user, space_ids)
+    elif is_mpf_list_query(question):
+        # 强积金总览题：把「计划总览 + 成分基金名单」放在最前，再补普通检索结果
+        mpf_list = True
+        all_hits = retrieve(user, question, space_ids=space_ids, top_k=200)
+        evidence = mpf_evidence(all_hits)
+        hits = dedupe(evidence + dedupe(all_hits))[:top_k]
     else:
         hits = dedupe(retrieve(user, question, space_ids=space_ids, top_k=max(top_k, 12)))[:top_k]
 
@@ -350,6 +423,14 @@ def answer(
             "覆盖的产品系列（只列目录中出现的系列与篇数，不要编造目录以外的系列或数字），"
             "再结合【资料】里列举分类的原文说明各类别/计划类别；资料标注历史年份时，"
             "须提醒该分类为 YYYY 年内部通告或旧资料，以现行产品目录与正式文件为准。\n"
+        )
+    if mpf_list:
+        system += (
+            "8. 用户在问「强积金有哪些（计划 / 基金 / 产品）」：先直接回答知识库里的强积金计划名称"
+            "（友邦强积金优选计划）及资料写明的成分基金数目，再把【资料】中列举的成分基金名称"
+            "逐一完整列出（以原文为准，不遗漏、不编造、不增加资料以外的基金）；随后可补充资料提到的"
+            "供款/账户类型（强制性供款、自愿性供款、可扣税自愿性供款等）与注意事项。"
+            "若不同年份资料的基金名单不一致，以最新计划说明书/主要计划资料文件为准并说明旧资料年份。\n"
         )
 
     user_content = f"【资料】\n{context}\n\n"

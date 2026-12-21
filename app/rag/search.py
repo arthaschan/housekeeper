@@ -55,14 +55,23 @@ QUERY_EXPANSION: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("分红", "分紅", "红利", "紅利"), ("非保證", "非保证", "示範", "示范", "利益說明", "利益说明")),
     (("意外险", "意外險", "意外"), ("意外保險", "意外保险", "意外保障", "傷殘", "伤残")),
     (("寿险", "壽險", "人寿", "人壽"), ("人壽", "人寿", "身故", "保障", "受益人")),
-    # 「保险产品有哪几类」这类分类题：讲义里通常写成「產品類別 / 產品類型 / 險種」，
-    # 不带这层扩展时，三个字的滑动窗口几乎对不上，只能靠「保險」「產品」乱撞。
-    (("哪几类", "哪幾類", "哪些类", "哪些類", "哪几种", "哪幾種", "分为几类", "分為幾類",
-      "产品分类", "產品分類", "产品类别", "產品類別", "产品种类", "產品種類", "产品类型", "產品類型",
-      "险种", "險種", "有哪些产品", "有哪些產品", "产品有哪些", "產品有哪些"),
-     ("产品类别", "产品类型", "产品种类", "产品分类", "险种", "人寿", "储蓄", "医疗", "危疾",
-      "意外", "投资相连", "年金")),
+    # 强积金 / MPF：香港团队常直接用英文缩写，补上中英对照；这类题不要套用
+    # 上面的「保险产品分类」扩展（险种词会把医疗/人寿资料拉进来）。
+    (("强积金", "強積金", "mpf", "积金易", "積金易"),
+     ("强积金", "強積金", "mpf", "友邦强积金优选计划", "成分基金", "积金易")),
 ]
+#: 「保险产品有哪几类」这类分类题：讲义里通常写成「產品類別 / 產品類型 / 險種」，
+#: 不带这层扩展时，三个字的滑动窗口几乎对不上，只能靠「保險」「產品」乱撞。
+#: 单独放一组：强积金/MPF 问题命中「有哪些产品」时不应套用险种词。
+_TAXONOMY_KEYS = (
+    "哪几类", "哪幾類", "哪些类", "哪些類", "哪几种", "哪幾種", "分为几类", "分為幾類",
+    "产品分类", "產品分類", "产品类别", "產品類別", "产品种类", "產品種類", "产品类型", "產品類型",
+    "险种", "險種", "有哪些产品", "有哪些產品", "产品有哪些", "產品有哪些",
+)
+_TAXONOMY_ADDS = (
+    "产品类别", "产品类型", "产品种类", "产品分类", "险种", "人寿", "储蓄", "医疗", "危疾",
+    "意外", "投资相连", "年金",
+)
 W_EXPAND = 0.06
 
 #: 产品册里的免责声明/「重要事项」套话：匹配度高但没有信息量，降权处理
@@ -99,13 +108,51 @@ def strip_fillers(query: str) -> str:
     return core or q
 
 
+#: 问句里的疑问词/尾缀：只剥掉「问法」本身，不动问题里的实词。
+#: 不剥的话，「强积金有哪些」的「有哪 / 哪些」二元组会把全库所有含「有哪些」的
+#: 讲义顶到前面（实测前两条是 MDRT 疑虑、卓健医疗网络），真正的强积金资料反而排第五。
+_QUESTION_WORDS = tuple(sorted({
+    "有哪幾類", "有哪几类", "有哪幾種", "有哪几种", "有哪幾個", "有哪几个",
+    "有邊啲", "有边啲", "有乜嘢", "有咩", "有乜",
+    "有哪些", "有甚麼", "有什麼", "有什么", "有啥",
+    "哪幾類", "哪几类", "哪幾種", "哪几种", "哪些類", "哪些类", "哪些類型", "哪些类型",
+    "哪些", "哪類", "哪类", "哪種", "哪种", "哪個", "哪个", "哪一種", "哪一种", "哪一類", "哪一类",
+    "是什麼意思", "是什么意思", "什麼意思", "什么意思", "咩意思",
+    "是什麼", "是什麼", "是什么", "是甚麼", "是咩", "係咩", "系咩", "是啥",
+    "什麼", "甚麼", "什么",
+    "怎麼樣", "怎么样", "怎麼", "怎么", "怎樣", "怎样", "如何", "點樣", "点样",
+    "有什麼不同", "有什么不同", "有什麼分別", "有什么分别", "有什麼區別", "有什么区别",
+    "有何區別", "有何区别", "有咩分別", "有咩分别", "有咩唔同",
+    "分別", "分别", "區別", "区别", "差異", "差异", "不同",
+}, key=len, reverse=True))
+_QUESTION_RE = re.compile("|".join(re.escape(w) for w in _QUESTION_WORDS), re.IGNORECASE)
+_TAIL_PARTICLE_RE = re.compile(r"[吗嗎呢吧啊呀啦]+$")
+
+
+def search_core(query: str) -> str:
+    """用于召回/词法打分的实词核心：在 strip_fillers 之后再去掉「有哪些 / 是什么 / 怎么」等问法。
+
+    扩展词仍按 strip_fillers 后的 core 计算（「产品有哪几类」的扩展依赖「哪几类」），
+    这里只影响 FTS 词、BM25 词、向量与字面探针。剥完为空则退回原句。
+    """
+    q = (query or "").strip()
+    s = _QUESTION_RE.sub(" ", q)
+    s = _TAIL_PARTICLE_RE.sub("", s)
+    s = re.sub(r"\s+", " ", s).strip(" ，,。！!？?、")
+    return s or q
+
+
 def expansion_terms(query: str) -> list[str]:
-    """口语→术语扩展；对原文与规范形各匹配一次（兼容繁体与粤语问法）。"""
+    """口语→术语扩展；对原文、规范形与小写形式各匹配一次（兼容繁体、粤语与英文缩写大小写）。"""
     norm = normalize_for_match(query)
+    probe = f"{query} {norm}".lower()
+    is_mpf = any(k in probe for k in ("强积金", "強積金", "mpf", "积金易", "積金易"))
     out: list[str] = []
     for keys, adds in QUERY_EXPANSION:
-        if any(k in query for k in keys) or any(k in norm for k in keys):
+        if any(k.lower() in probe for k in keys):
             out.extend(adds)
+    if not is_mpf and any(k in query or k in norm for k in _TAXONOMY_KEYS):
+        out.extend(_TAXONOMY_ADDS)
     # 术语统一成规范形，和规范化后的文档词表对得上
     return list(dict.fromkeys(normalize_for_match(t) for t in out if t))
 
@@ -115,6 +162,8 @@ STOP_BIGRAMS = {
     "怎么", "么样", "什么", "今天", "明天", "天气", "可以", "我们", "你们", "他们",
     "这个", "那个", "一下", "请问", "如何", "是否", "多少", "为什", "怎样", "帮我",
     "没有", "是不", "不是", "有没", "需要", "时候", "么时", "怎样", "怎么",
+    "哪些", "有哪", "哪有", "哪几", "几类", "哪类", "哪種", "哪种", "有啥",
+    "区别", "分别", "分别", "不同",
 }
 
 
@@ -341,22 +390,25 @@ def retrieve(
     budget = max(limit, 800)
     core = strip_fillers(query)
     extra = expansion_terms(core)
-    candidate_ids = _candidate_ids(core, budget, extra)
+    #: 召回/打分用去掉问法的实词核心；问「强积金有哪些」时只按「强积金」找资料，
+    #: 不让「有哪 / 哪些」把全库所有「有哪些」的讲义都召回来。
+    s_core = search_core(core)
+    candidate_ids = _candidate_ids(s_core, budget, extra)
     if candidate_ids is None:
         # FTS 不可用（DISABLE_FTS=1 / 索引缺失）：必须全库扫描，不能退化成 LIMIT 800
         # 只取最早插入的块 —— 那样语料一多，后面的资料就永远检索不到。
-        docs = _scan_candidates(user, space_ids, kinds, _probe_terms(core, extra), budget)
+        docs = _scan_candidates(user, space_ids, kinds, _probe_terms(s_core, extra), budget)
     else:
         docs = _fetch(user, space_ids, kinds, budget, candidate_ids)
     if not docs:
         return []
 
-    qtokens = [t for t in tokenize(core) if t not in STOP_BIGRAMS]
+    qtokens = [t for t in tokenize(s_core) if t not in STOP_BIGRAMS]
     if not qtokens:
         return []
     blobs = [normalize_for_match(d["text"] + " " + (d.get("heading") or "")) for d in docs]
     bm25 = _bm25(qtokens, docs, blobs)
-    qvec = embed_one(core)
+    qvec = embed_one(s_core)
     vec = [cosine(qvec, from_blob(d["embedding"])) for d in docs]
     qset = set(qtokens)
     exp_terms = [t for t in extra if t]
