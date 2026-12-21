@@ -773,6 +773,11 @@ function renderAnswer(r) {
       <span>${esc(r.model || '')}</span></div>` : ''}`;
 }
 
+/* 展示用标题：去掉 [系列] 前缀，把扁平化进文件名的 __ 还原成路径分隔 */
+function prettyTitle(t) {
+  return String(t || '').replace(/^\[[^\]]+\]\s*/, '').replace(/__+/g, ' / ').trim();
+}
+
 /* PDF 表格被提取成「一行一个词/编号」时，还原成可读的表格：
    香港版 / 印刷版 / 英文 / 繁體中文 / 產品小冊子 / PTA999229.0520 ...。
    编号只是原文里的文件编号，不是可点的下载链接。 */
@@ -837,7 +842,7 @@ async function openSourceView(docId, seq) {
   const chunks = d.chunks || [];
   if (!chunks.length) {
     openModal(`
-      <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
+      <div class="modal-h"><h3>${esc(prettyTitle(d.title))}</h3><button class="x" data-close>×</button></div>
       <div class="modal-b"><p class="muted small">这篇资料没有可显示的分段。</p></div>
       <div class="modal-f"><button class="btn primary" data-close>关闭</button></div>`, { wide: true });
     return;
@@ -856,7 +861,7 @@ async function openSourceView(docId, seq) {
   const codeLike = lines.length >= 6 && lines.filter((x) => /^[A-Z]{2,6}\d{4,}([.\-/][0-9A-Za-z]+)*$/.test(x) || x.length <= 8).length / lines.length >= 0.5;
   const sheet = codeLike ? parseCodeSheet(hit.text) : null;
   openModal(`
-    <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
+    <div class="modal-h"><h3>${esc(prettyTitle(d.title))}</h3><button class="x" data-close>×</button></div>
     <div class="modal-b">
       <div class="doc-meta">
         <span class="badge">${esc(d.source_type || 'md')}</span>
@@ -1073,7 +1078,7 @@ async function openDocDetail(id, manage) {
     if (typeof tags === 'string') { try { tags = JSON.parse(tags || '[]'); } catch (_) { tags = []; } }
     const chunks = d.chunks || [];
     openModal(`
-      <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
+      <div class="modal-h"><h3>${esc(prettyTitle(d.title))}</h3><button class="x" data-close>×</button></div>
       <div class="modal-b">
         <div class="doc-meta">
           <span class="badge">${esc(d.source_type || 'md')}</span>
