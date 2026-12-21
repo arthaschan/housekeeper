@@ -61,10 +61,9 @@ def _serve(path: str, request: Request) -> Response:
     if hit is None:
         return PlainTextResponse("Not Found", status_code=404)
     data, ctype, etag = hit
-    # 支持协商缓存：内容和上次一样就回 304，省流量也便于排查
-    if request.headers.get("if-none-match") == etag:
-        return Response(status_code=304, headers={"ETag": etag})
-    headers = {"ETag": etag, "Cache-Control": "no-cache", "Content-Length": str(len(data))}
+    # 不再走 304 协商：静态资源仅 ~100KB，宁可每次重取，也不能让浏览器拿着旧 JS 界面
+    # 却对着新接口（或反过来）跑。
+    headers = {"ETag": etag, "Cache-Control": "no-store, max-age=0", "Content-Length": str(len(data))}
     return Response(content=data, media_type=ctype, headers=headers)
 
 

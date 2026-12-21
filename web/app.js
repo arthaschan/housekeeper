@@ -13,6 +13,7 @@ const S = {
   booted: false,
 };
 
+const APP_VER = '1.5.3';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -2407,7 +2408,7 @@ function boot() {
   $('#todayChip').textContent = `${fmtDateCN(fmtDay(new Date()))} 周${WEEK[new Date().getDay()]}`;
   wireUserMenu();
   const rt = S.runtime || {};
-  $('#runtime').innerHTML = `模型：<b>${rt.llm === 'real' ? esc(rt.llm_name || '已接入') : '本地引擎'}</b><br>文档 <b>${rt.docs || 0}</b> 篇 · v1.0`;
+  $('#runtime').innerHTML = `模型：<b>${rt.llm === 'real' ? esc(rt.llm_name || '已接入') : '本地引擎'}</b><br>文档 <b>${rt.docs || 0}</b> 篇 · 前端 v${APP_VER}`;
   if (!location.hash) location.hash = '#/workbench';
   route();
 }

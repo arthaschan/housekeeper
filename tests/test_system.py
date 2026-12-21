@@ -265,11 +265,14 @@ def test_static_assets_ship_real_bytes(client):
     assert "云舟" in client.get("/").text
 
 
-def test_static_etag_returns_304(client):
+def test_static_assets_are_never_cached(client):
+    """静态资源必须 no-store：浏览器拿着旧 app.js 配新接口，会出现「功能明明上了却没生效」。"""
     first = client.get("/style.css")
-    etag = first.headers["etag"]
-    again = client.get("/style.css", headers={"If-None-Match": etag})
-    assert again.status_code == 304
+    assert first.status_code == 200
+    assert "no-store" in first.headers.get("cache-control", "")
+    again = client.get("/style.css", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 200
+    assert "no-store" in client.get("/").headers.get("cache-control", "")
 
 
 def test_unknown_route_falls_back_to_index(client):
