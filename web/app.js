@@ -748,9 +748,15 @@ function bindChat(form, input, log, store = null, opts = {}) {
 
 function renderAnswer(r) {
   const conf = Math.round((r.confidence || 0) * 100);
-  const cites = (r.citations || []).map((c) => `
-    <div class="cite"><span class="n">[${c.index}]</span>
-      <span>${esc(c.title)}${c.heading ? ' · ' + esc(c.heading) : ''}${c.historical_year ? ` <em class="hist">历史资料·${c.historical_year}（以现行文件为准）</em>` : ''}</span></div>`).join('');
+  const cites = (r.citations || []).map((c) => {
+    const canOpen = !!(c.doc_id && c.chunk_id);
+    const attrs = canOpen
+      ? ` class="cite link" role="button" tabindex="0" data-doc="${esc(c.doc_id)}" data-seq="${esc(c.seq == null ? '' : c.seq)}" title="点开看原文片段"`
+      : ' class="cite"';
+    return `
+    <div${attrs}><span class="n">[${c.index}]</span>
+      <span>${esc(c.title)}${c.heading ? ' · ' + esc(c.heading) : ''}${c.historical_year ? ` <em class="hist">历史资料·${c.historical_year}（以现行文件为准）</em>` : ''}</span></div>`;
+  }).join('');
   const links = (r.links || []).map((l) => `<a class="cx-link" href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
   const mode = r.mode || 'kb';
   const okLabel = mode === 'intel' ? '今日简报' : (mode === 'schedule' ? '今日安排' : '已给依据');
@@ -763,6 +769,79 @@ function renderAnswer(r) {
     ${links ? `<div class="cx-links">${links}</div>` : ''}
     ${hasMeta ? `<div class="conf"><span>相关度 ${conf}%</span><span class="bar"><i style="width:${Math.min(100, conf)}%"></i></span>
       <span>${esc(r.model || '')}</span></div>` : ''}`;
+}
+
+/* 点引用看原文片段：服务器只存入库时的脱敏文字版，原 PDF 不在服务器上 */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest && e.target.closest('.cite.link[data-doc]');
+  if (el) openSourceView(el.dataset.doc, el.dataset.seq);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target.closest && e.target.closest('.cite.link[data-doc]');
+  if (el) { e.preventDefault(); openSourceView(el.dataset.doc, el.dataset.seq); }
+});
+
+async function openSourceView(docId, seq) {
+  if (!docId) return;
+  openModal(`
+    <div class="modal-h"><h3>原文片段</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b"><p class="muted small">正在读取入库的文字版…</p></div>`, { wide: true });
+  let d;
+  try { d = await api(`/api/kb/docs/${docId}`); } catch (e) { closeModal(); toast(e.message, true); return; }
+  const chunks = d.chunks || [];
+  if (!chunks.length) {
+    openModal(`
+      <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
+      <div class="modal-b"><p class="muted small">这篇资料没有可显示的分段。</p></div>
+      <div class="modal-f"><button class="btn primary" data-close>关闭</button></div>`, { wide: true });
+    return;
+  }
+  const seqNum = Number(seq);
+  const hit = chunks.find((c) => c.seq === seqNum) || chunks[0];
+  const chunkHtml = (c) => `
+    <div class="doc-chunk${c.seq === hit.seq ? ' hit' : ''}">
+      <div class="chunk-h"><span class="n">${c.seq + 1}</span>${esc(c.heading || '正文')}</div>
+      <div class="chunk-t">${esc(c.text)}</div>
+    </div>`;
+  const samePage = chunks.filter((c) => hit.heading && c.heading === hit.heading);
+  openModal(`
+    <div class="modal-h"><h3>${esc(d.title)}</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <div class="doc-meta">
+        <span class="badge">${esc(d.source_type || 'md')}</span>
+        <span>第 ${hit.seq + 1} / ${chunks.length} 段</span>
+        ${hit.heading ? `<span>${esc(hit.heading)}</span>` : ''}
+      </div>
+      <p class="src-note">下面展示的是入库时保存的<strong>脱敏文字版</strong>（从原始文件提取而成），不是原始 PDF 文件本身；页码标题以提取时的标记为准。</p>
+      <div class="src-label">引用片段</div>
+      <div class="src-excerpt">${esc(hit.text)}</div>
+      ${samePage.length > 1 ? `<div class="src-label" style="margin-top:14px">同一页的段落（共 ${samePage.length} 段，引用段已高亮）</div>
+      <div class="doc-chunks" id="srcDoc">${samePage.map(chunkHtml).join('')}</div>` : '<div class="doc-chunks" id="srcDoc"></div>'}
+      <div style="display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap">
+        <button class="btn ghost" id="srcShowAll">查看全文（共 ${chunks.length} 段）</button>
+        <span class="muted small" id="srcState"></span>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn primary" data-close>关闭</button></div>`, { wide: true });
+  const box = $('#srcDoc');
+  // 只滚内部列表，不把整个弹窗滚走（否则标题和引用片段会被滚出屏幕）
+  const centerHit = () => {
+    const cur = box && box.querySelector('.doc-chunk.hit');
+    if (!cur) return;
+    const br = box.getBoundingClientRect(), cr = cur.getBoundingClientRect();
+    box.scrollTop += (cr.top - br.top) - (box.clientHeight - cr.height) / 2;
+  };
+  if (box && samePage.length > 1) setTimeout(centerHit, 0);
+  const btn = $('#srcShowAll');
+  if (btn) btn.onclick = () => {
+    if (!box) return;
+    box.innerHTML = chunks.map(chunkHtml).join('');
+    centerHit();
+    btn.disabled = true;
+    const st = $('#srcState');
+    if (st) st.textContent = `已显示全文 ${chunks.length} 段`;
+  };
 }
 
 /* ---------------- 培训知识库 ---------------- */

@@ -253,3 +253,31 @@ def test_mpf_list_answer_prepends_evidence_and_prompt(client, monkeypatch):
     assert "美洲基金" in second_part
     assert "MDRT" not in captured["user"].split("[1]")[0]
     assert res["citations"] and res["citations"][0]["title"].endswith("aia_8e5f4bea44")
+
+
+def test_citations_carry_chunk_id_and_seq_for_source_view(client, monkeypatch):
+    """引用要带上块编号与段序号，前端才能点开定位到对应的原文片段。"""
+    from app.rag.answer import answer
+
+    hit = {
+        "doc_id": "d7", "chunk_id": "c7", "seq": 42, "space_id": "s",
+        "space_name": "培训知识库", "space_kind": "training",
+        "title": "[理赔] 住院赔偿申请", "heading": "第 3 页",
+        "text": "住院赔偿申请书（第一部份）与医疗收据正本。",
+        "version": 1, "freshness_at": "", "tags": "[]",
+        "score": 0.9, "bm25": 0.8, "vector": 0.9, "coverage": 0.8, "expanded": False,
+    }
+
+    class _Res:
+        text = "需要住院赔偿申请书和医疗收据正本 [1]。"
+        model = "mock"
+        status = "ok"
+        cost_cny = 0.0
+
+    monkeypatch.setattr("app.rag.answer.retrieve", lambda *a, **k: [hit])
+    monkeypatch.setattr("app.rag.answer.gateway.chat", lambda *a, **k: _Res())
+    res = answer(_user(), "住院理赔要什么文件", kinds=["training"])
+    c = res["citations"][0]
+    assert c["doc_id"] == "d7"
+    assert c["chunk_id"] == "c7"
+    assert c["seq"] == 42

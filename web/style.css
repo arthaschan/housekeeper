@@ -492,7 +492,14 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
   border-radius: 8px; padding: 6px 9px; display: flex; gap: 7px; align-items: baseline;
 }
 .cite .n { color: var(--red); font-weight: 600; flex: none; }
+.cite.link { cursor: pointer; transition: border-color .15s, background .15s; }
+.cite.link:hover, .cite.link:focus-visible { background: #fff; border-color: var(--red-line); outline: none; }
+.cite.link::after { content: "看原文 ›"; margin-left: auto; color: var(--red); font-size: 10.5px; flex: none; white-space: nowrap; }
 .cite .hist { color: var(--c-amber); font-style: normal; font-size: 10.5px; white-space: nowrap; }
+.src-note { font-size: 11.5px; color: var(--ink-3); line-height: 1.7; margin-bottom: 12px; }
+.src-label { font-size: 11px; color: var(--ink-3); font-weight: 600; margin-bottom: 5px; letter-spacing: .02em; }
+.src-excerpt { background: var(--red-soft); border: 1px solid var(--red-line); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.8; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+#srcDoc:empty { display: none; }
 .conf { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--ink-3); margin-top: 9px; }
 .conf .bar { width: 76px; height: 4px; background: #e8edf1; border-radius: 3px; overflow: hidden; }
 .conf .bar i { display: block; height: 100%; background: var(--red); }
@@ -540,6 +547,7 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
 .doc-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11.5px; color: var(--ink-3); margin-bottom: 14px; }
 .doc-chunks { display: flex; flex-direction: column; gap: 12px; max-height: 52vh; overflow: auto; padding-right: 4px; }
 .doc-chunk { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; background: #fafbfc; }
+.doc-chunk.hit { border-color: var(--red-line); background: var(--red-soft); }
 .chunk-h { font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
 .chunk-h .n {
   display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;

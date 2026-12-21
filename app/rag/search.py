@@ -439,6 +439,7 @@ def retrieve(
         scored.append(
             {
                 "chunk_id": d["id"],
+                "seq": d.get("seq", 0),
                 "doc_id": d["doc_id"],
                 "space_id": d["space_id"],
                 "space_name": d["space_name"],

@@ -378,6 +378,8 @@ def answer(
                 {
                     "index": 1,
                     "doc_id": h["doc_id"],
+                    "chunk_id": h.get("chunk_id", ""),
+                    "seq": h.get("seq", 0),
                     "title": h["title"],
                     "heading": h["heading"],
                     "score": h["score"],
@@ -453,6 +455,8 @@ def answer(
         {
             "index": i,
             "doc_id": h["doc_id"],
+            "chunk_id": h.get("chunk_id", ""),
+            "seq": h.get("seq", 0),
             "title": h["title"],
             "heading": h["heading"],
             "score": h["score"],
