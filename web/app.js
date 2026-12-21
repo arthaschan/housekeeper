@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.5';
+const APP_VER = '1.5.6';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -773,6 +773,35 @@ function renderAnswer(r) {
       <span>${esc(r.model || '')}</span></div>` : ''}`;
 }
 
+/* PDF 提取的文字每一行都是硬换行：直接按原样显示会变成「由2021 / 年4月26 / 日起…」。
+   这里把句子中间被折断的行接回去，同时保留真正的列表项（➢ → • - 等）和空行。 */
+function reflowText(text) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  const BULLET = /^\s*(?:[➢►▶➤→←•·▪◦●○◆◇■□※*\-–—]|\d{1,2}[.、)）]|[（(]?[一二三四五六七八九十]+[)）、.])\s*/;
+  const ENDS = /[。！？!?：:；;】」』”’"'）)]$/;
+  const cjk = (ch) => /[\u3400-\u9fff]/.test(ch || '');
+  const out = [];
+  let pathLine = false; // 当前最后一行是由「→」拼出来的路径行
+  for (const rawLine of lines) {
+    const t = rawLine.trim();
+    if (!t) { out.push(''); pathLine = false; continue; }
+    if (!out.length) { out.push(t); pathLine = false; continue; }
+    const prev = out[out.length - 1];
+    // 「→MPF」「→下载→表格」是上一行路径的续写，不是新起一条：并回上一行
+    if (prev !== '' && /^(?:→|->)/.test(t)) { out[out.length - 1] = prev + ' ' + t; pathLine = true; continue; }
+    // 路径行已经写完（上一行不以 → 结尾），下一行是新的段落/条目
+    if (pathLine && !/→$/.test(prev) && !/^(?:➢|►|▶|➤|•|·|[\-*])/.test(t)) { out.push(t); pathLine = false; continue; }
+    const isBullet = BULLET.test(t);
+    if (prev === '' || isBullet || ENDS.test(prev)) { out.push(t); pathLine = false; continue; }
+    const lastCh = prev[prev.length - 1];
+    const firstCh = t[0];
+    // 两侧都是 ASCII 单词时补一个空格；只要有一侧是中文或标点就直接拼上（如 2021 + 年 → 2021年）
+    const sep = (cjk(lastCh) || cjk(firstCh) || /^[，。、；：！？）」』”’]/.test(firstCh)) ? '' : ' ';
+    out[out.length - 1] = prev + sep + t;
+  }
+  return out.join('\n');
+}
+
 /* 展示用标题：去掉 [系列] 前缀，把扁平化进文件名的 __ 还原成路径分隔 */
 function prettyTitle(t) {
   return String(t || '').replace(/^\[[^\]]+\]\s*/, '').replace(/__+/g, ' / ').trim();
@@ -852,7 +881,7 @@ async function openSourceView(docId, seq) {
   const chunkHtml = (c) => `
     <div class="doc-chunk${c.seq === hit.seq ? ' hit' : ''}">
       <div class="chunk-h"><span class="n">${c.seq + 1}</span>${esc(c.heading || '正文')}</div>
-      <div class="chunk-t">${esc(c.text)}</div>
+      <div class="chunk-t">${esc(reflowText(c.text))}</div>
     </div>`;
   const samePage = chunks.filter((c) => hit.heading && c.heading === hit.heading);
   // PDF 里的表格经文字提取后会变成「一行一个编号/短词」，看不出行列关系。
@@ -871,7 +900,7 @@ async function openSourceView(docId, seq) {
       <p class="src-note">下面展示的是入库时保存的<strong>脱敏文字版</strong>（从原始文件提取而成），不是原始 PDF 文件本身；页码标题以提取时的标记为准。</p>
       ${sheet ? '<p class="src-warn">这一页原文是表格，已按原文的「版本 / 语言 / 文件类别」重新排成表格，方便阅读。PTA、ADD 开头的只是原文里的<strong>文件编号</strong>，不是可点击的链接，也不是可下载的附件——资料库里只有文字版，没有原始 PDF。</p>' : (codeLike ? '<p class="src-warn">这段文字像是从表格/编号页提取的：一行一个编号，列与列的关系在文字提取时已丢失。像 PTA999229.1214、ADD000092.1214 这样的编号只是原文里的文字，不是可点击的链接；原始 PDF 不在资料库内，无法从这里打开。</p>' : '')}
       <div class="src-label">引用片段</div>
-      <div class="src-excerpt">${sheet ? codeSheetHtml(sheet) : esc(hit.text)}</div>
+      <div class="src-excerpt">${sheet ? codeSheetHtml(sheet) : esc(reflowText(hit.text))}</div>
       ${samePage.length > 1 ? `<div class="src-label" style="margin-top:14px">同一页的段落（共 ${samePage.length} 段，引用段已高亮）</div>
       <div class="doc-chunks" id="srcDoc">${samePage.map(chunkHtml).join('')}</div>` : '<div class="doc-chunks" id="srcDoc"></div>'}
       <div style="display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap">
@@ -1090,7 +1119,7 @@ async function openDocDetail(id, manage) {
           ${chunks.map((c, i) => `
             <div class="doc-chunk">
               <div class="chunk-h"><span class="n">${i + 1}</span>${esc(c.heading || '正文')}</div>
-              <div class="chunk-t">${esc(c.text)}</div>
+              <div class="chunk-t">${esc(reflowText(c.text))}</div>
             </div>`).join('') || '<p class="muted small">这篇资料没有可显示的分段。</p>'}
         </div>
       </div>
