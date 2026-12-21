@@ -210,3 +210,30 @@ def test_daily_rates_are_collapsed_before_limit_so_event_items_survive(monkeypat
     # 每天都有的行情只留 1 条
     assert sum(1 for t in titles if t.startswith("人民币中间价")) == 1
     assert sum(1 for t in titles if t.startswith("香港银行同业拆息")) == 1
+
+
+def test_latest_company_release_is_kept_even_outside_short_window(monkeypatch):
+    """友邦公司稿低频：窗口外最近一条仍要进候选（日期照实），且只留最新一条。"""
+    from app.intel import compose
+
+    captured = {}
+
+    def fake_q(sql, args):
+        captured["args"] = args
+        return [
+            {"title": "AIA reports new business results for the third quarter of 2026",
+             "channel": "aia_news", "source_name": "友邦集团", "published_at": "2026-10-30",
+             "url": "https://aia/1", "tier": 1, "summary": ""},
+            {"title": "AIA appoints new Regional Chief Executive", "channel": "aia_news",
+             "source_name": "友邦集团", "published_at": "2026-10-23", "url": "https://aia/2",
+             "tier": 1, "summary": ""},
+            {"title": "人民币中间价 · 2026-12-21", "channel": "ccpr", "source_name": "中国货币网",
+             "published_at": "2026-12-21", "url": "https://fx", "tier": 1, "summary": ""},
+        ]
+
+    monkeypatch.setattr(compose, "q", fake_q)
+    picked = compose.select_items("t1", "2026-12-12", "2026-12-21", limit=5)
+    # SQL 的公司稿下界确实放宽了约 80 天
+    assert captured["args"][3] < "2026-10-01"
+    aia = [p for p in picked if p["channel"] == "aia_news"]
+    assert [p["published_at"] for p in aia] == ["2026-10-30"]

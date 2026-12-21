@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 
 from app.db import q
 
@@ -62,7 +63,7 @@ def _concepts(title: str) -> set[str]:
 VALUABLE = re.compile(
     r"consultation|consult|guideline|circular|policy|liquidity|reserve|"
     r"renminbi|rmb|interest rate|hibor|exchange rate|scam|fraud|warning|"
-    r"insurance|premium|levy|capital|stress test|"
+    r"insurance|premium|levy|capital|stress test|\bAIA\b|友邦|"
     r"諮詢|咨询|指引|通函|政策|流動資金|流动资金|儲備|储备|人民幣|人民币|"
     r"利率|拆息|匯率|汇率|詐騙|诈骗|警示|保險|保险|保費|保费|徵費|征费|資本|資本",
     re.I,
@@ -109,11 +110,17 @@ def _has_cjk(s: str) -> bool:
 
 
 def select_items(tenant_id: str, day_from: str, day_to: str, *, limit: int = 14) -> list[dict]:
+    # 公司稿（友邦官网）是低频的：10 天窗口经常一条都没有，「公司与产品」板块
+    # 就长期空着。这里给 aia_news 单独放宽到最近 90 天，只取最新那一条，
+    # 日期照实显示，不冒充今天新闻。
+    company_from = (date.fromisoformat(day_from) - timedelta(days=80)).isoformat()
     rows = q(
         """SELECT * FROM intel_item
-            WHERE tenant_id = ? AND published_at >= ? AND published_at <= ?
+            WHERE tenant_id = ?
+              AND ( (published_at >= ? AND published_at <= ?)
+                    OR (channel = 'aia_news' AND published_at >= ?) )
             ORDER BY tier ASC, published_at DESC""",
-        (tenant_id, day_from, day_to),
+        (tenant_id, day_from, day_to, company_from),
     )
     kept: list[dict] = []
     for r in rows:
@@ -142,6 +149,11 @@ def select_items(tenant_id: str, day_from: str, day_to: str, *, limit: int = 14)
             _newest[ch] = r.get("published_at") or ""
     kept = [r for r in kept
             if r.get("channel") not in _DAILY or (r.get("published_at") or "") == _newest.get(r.get("channel"))]
+    # 公司稿放宽到 90 天后只保留最新一条
+    company = [r for r in kept if r.get("channel") == "aia_news"]
+    if len(company) > 1:
+        newest_co = max(company, key=lambda r: r.get("published_at") or "")
+        kept = [r for r in kept if r.get("channel") != "aia_news" or r is newest_co]
 
     # 有沟通价值的排前面，同级内保持时间倒序
     # 稳定排序：同类别内沿用 SQL 的日期倒序，不把最旧的翻上来
