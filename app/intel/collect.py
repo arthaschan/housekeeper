@@ -362,7 +362,11 @@ def collect(tenant_id: str, *, days: int = 1) -> dict:
         row = {"channel": ch["channel"], "source_name": ch["source_name"],
                "tier": ch["tier"], "transport": ch["transport"]}
         try:
-            items = fn(day_from, day_to)
+            # 公司稿（aia_news）低频：按 90 天回补入库，否则 10 天窗口里永远抓不到；
+            # 简报侧 compose 只取最新一条。
+            arg_from = (date.fromisoformat(day_to) - timedelta(days=max(days, 90))).isoformat() \
+                if ch["channel"] == "aia_news" else day_from
+            items = fn(arg_from, day_to)
             added = save_items(tenant_id, ch["channel"], items,
                                dedupe_any_channel=(ch["channel"] == "ia_mail"))
             update("intel_channel", {"id": ch["id"]}, {
