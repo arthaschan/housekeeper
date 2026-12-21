@@ -987,7 +987,7 @@ async function pageKb() {
         </section>` : `
         <section class="card">
           <div class="card-h"><h2>资料说明</h2></div>
-          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：可从 Agent、JP文件盘、区域秘书盘等逐层点开；AIA 内部资料原文件名未保留，按产品线归在「AIA 内部资料（按产品线）」下；后台上传的资料在「新增与上传资料」。找不到时用右上角搜索（标题、文件夹、标签都能搜）。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
+          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：Agent、JP文件盘、区域秘书盘等可逐层点开；AIA 内部资料按原始 PDF 目录分为「产品线 › 产品 › 文件类型」，文件名即原始 PDF 名称；后台上传的资料在「新增与上传资料」。找不到时用右上角搜索（标题、文件夹、标签都能搜）。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
         </section>`}
       </div>
     </div>`;
