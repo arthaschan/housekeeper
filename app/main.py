@@ -102,11 +102,12 @@ def health():
 
 @app.get("/api/meta")
 def meta():
-    return {
+    out = {
         "product": "Zeto工作智能体",
         "version": "1.0.0",
         "build": config.BUILD_ID,
         "tenant": "yunzhou",
+        "demo": config.DEMO_MODE,
         "runtime": config.runtime_profile(),
         "demo_accounts": [
             {"name": "沈砚", "role": "总经理", "account": "shenyan", "password": "123456"},
@@ -115,7 +116,13 @@ def meta():
             {"name": "周予", "role": "顾问", "account": "zhouyu", "password": "123456"},
             {"name": "顾行", "role": "系统管理员", "account": "admin", "password": "123456"},
         ],
+        "demo_questions": [],
     }
+    if config.DEMO_MODE:
+        from app.demo_seed import demo_question_payload
+
+        out["demo_questions"] = demo_question_payload()
+    return out
 
 
 if WEB_DIR.exists():

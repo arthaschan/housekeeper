@@ -47,6 +47,9 @@ if not CORPUS_DIR.is_absolute():
     CORPUS_DIR = ROOT / CORPUS_DIR
 CORPUS_DIR.mkdir(parents=True, exist_ok=True)
 
+#: 演示系统：知识库只写入内置的演示问答（app/demo_seed.py），不导入正式知识库。
+DEMO_MODE = _flag("DEMO_MODE", False)
+
 #: 强制本地引擎（不产生任何外部调用与费用），用于演示与测试
 LOCAL_ONLY = _flag("LOCAL_ONLY", False)
 
@@ -70,6 +73,7 @@ def runtime_profile() -> dict:
         pass
     return {
         "env": APP_ENV,
+        "demo": DEMO_MODE,
         "local_only": LOCAL_ONLY,
         "llm": "real" if (has_key and not LOCAL_ONLY) else "local",
         "llm_name": (active or {}).get("name") or "",

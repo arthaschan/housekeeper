@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.8';
+const APP_VER = '1.5.9';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -532,6 +532,11 @@ async function pageWorkbench() {
   const llmLocal = (d.runtime || {}).llm !== 'real';
   const events = d.events_today || [];
   const tasks = d.tasks || [];
+  // 演示系统：首页示例问题换成本次演示知识库里的 5–10 组问题，点一下直接提问
+  const demoQs = (S.meta && S.meta.demo_questions) || [];
+  const sugs = demoQs.length
+    ? demoQs.map((q) => ({ label: q.label, desc: q.question }))
+    : WB_SUGS;
 
   $('#page').innerHTML = `
     <div class="wb2">
@@ -553,7 +558,7 @@ async function pageWorkbench() {
               <h3>${esc(d.greeting)}</h3>
               <p>可以问我培训资料里的做法、今天的日程与待办，或者今天的情报简报。支持简体、繁體以及粵語口語提問，會按你用嘅語言回答。资料类回答会标出处；资料里没有的会直接说找不到。</p>
               <div class="cx-sugs">
-                ${WB_SUGS.map((s) => `
+                ${sugs.map((s) => `
                   <button type="button" class="cx-sug" data-q="${esc(s.desc)}">
                     <b>${esc(s.label)}</b><span>${esc(s.desc)}</span>
                   </button>`).join('')}

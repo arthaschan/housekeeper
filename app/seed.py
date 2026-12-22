@@ -515,6 +515,22 @@ def seed_all() -> dict:
     spaces = _mk_spaces()
     _mk_sources()
 
+    if config.DEMO_MODE:
+        # 演示系统：知识库里只有内置的演示问答（5–10 组），
+        # 不复制、不导入任何正式团队的培训资料 / 情报 / 教学样板。
+        from app.demo_seed import seed_demo_kb
+
+        demo_stats = seed_demo_kb(spaces["training"])
+        sched = _mk_schedule()
+        info = {
+            "users": len(USERS),
+            "demo_kb": demo_stats,
+            "schedule": sched,
+            "today": today(),
+        }
+        print(f"[seed] {info}")
+        return info
+
     folders = _copy_corpus()
     train_stats = _ingest_folder(spaces["training"], folders["training"], uploaded_by="seed", tags=["培训", "MDP"])
     intel_stats = _ingest_folder(spaces["intel"], folders["intel"], uploaded_by="seed", tags=["情报", "范本"])
