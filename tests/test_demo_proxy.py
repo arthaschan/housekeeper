@@ -78,3 +78,18 @@ def test_runtime_profile_reports_demo_proxy_flag(flag, expect):
         assert config.runtime_profile()["demo_proxy"] is expect
     finally:
         config.DEMO_PROXY_TARGET = old
+
+
+def test_demo_mode_uses_its_own_no_hit_message():
+    from app import config
+    from app.rag import answer
+
+    old = config.DEMO_MODE
+    try:
+        config.DEMO_MODE = True
+        assert "演示知识库" in answer._DEMO_NO_HIT["zh-hans"]
+        assert "导入" not in answer._DEMO_NO_HIT["zh-hans"]
+        config.DEMO_MODE = False
+        assert "培训知识库" in answer._NO_HIT["zh-hans"]
+    finally:
+        config.DEMO_MODE = old
