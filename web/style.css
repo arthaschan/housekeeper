@@ -525,6 +525,8 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
 .form-grid .full { grid-column: 1 / -1; }
 .form-grid textarea { min-height: 72px; resize: vertical; }
 .form-note { font-size: 11.5px; color: var(--ink-3); margin-top: 4px; }
+.form-err { margin-top: 10px; font-size: 12px; line-height: 1.5; color: #B00020; background: #FDECEF; border: 1px solid #F5C2CC; border-radius: 8px; padding: 7px 10px; }
+.field .req { color: #D31145; font-style: normal; }
 
 /* ---------------- 知识库 ---------------- */
 .kb-search {

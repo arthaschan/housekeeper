@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.10';
+const APP_VER = '1.5.11';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -2017,7 +2017,7 @@ function importScheduleModal(isAdmin) {
 async function pageAdmin(tab = 'overview') {
   if (!can('admin.all') && !can('user.manage')) return errorPage(new Error('无权进入管理后台'));
   const tabs = [
-    ['overview', '概况'], ['users', '用户'],
+    ['overview', '概况'], ['users', '用户管理'],
     ...(can('admin.all') ? [['shared', '共享日程']] : []),
     ['audit', '审计'],
   ];
@@ -2136,6 +2136,7 @@ async function importSharedFile(file, body) {
 /* ---------------- 系统 ---------------- */
 //: 这一页是「系统级设置」的容器，以后新功能往后加一项即可，不用再动导航
 const SYS_TABS = [
+  { id: 'users', label: '用户管理', icon: '◉' },
   { id: 'models', label: '模型与密钥', icon: '◇' },
   { id: 'roles', label: '角色与权限', icon: '⊙' },
   { id: 'about', label: '系统信息', icon: 'ℹ' },
@@ -2162,6 +2163,7 @@ async function pageSystem(tab = 'models') {
 
   const body = $('#sysBody');
   try {
+    if (tab === 'users') return await adminUsers(body);
     if (tab === 'roles') return await adminRoles(body);
     if (tab === 'about') return await sysAbout(body);
     await adminModels(body);
@@ -2224,6 +2226,17 @@ async function adminOverview(body) {
         .map(([k, v, u]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('')}
     </div>
     <section class="card" style="margin-bottom:16px">
+      <div class="card-h"><h2>用户与权限</h2><span class="sub">新增账号 · 分配角色 · 重置密码</span></div>
+      <div class="card-b">
+        <div class="row wrap" style="gap:10px">
+          <button class="btn primary sm" id="admAddUser">＋ 新增用户</button>
+          <button class="btn sm" id="admGoUsers">用户管理</button>
+          <a class="btn sm ghost" href="#/system/roles">角色与权限</a>
+        </div>
+        <div class="tiny muted" style="margin-top:8px;line-height:1.7">新增用户后把「姓名 / 登录账号 / 初始密码」发给本人即可登录；角色决定能看到哪些模块，停用后立即无法登录。</div>
+      </div>
+    </section>
+    <section class="card" style="margin-bottom:16px">
       <div class="card-h"><h2>日程管理</h2><span class="sub">共享日程批量导入 · 手机日历订阅</span></div>
       <div class="card-b">
         <div class="row wrap" style="gap:10px">
@@ -2250,6 +2263,56 @@ async function adminOverview(body) {
     </section>`;
   $('#admGoShared').onclick = () => { location.hash = '#/admin/shared'; };
   $('#admCalSync').onclick = () => calendarSyncModal();
+  $('#admGoUsers').onclick = () => { location.hash = '#/admin/users'; };
+  $('#admAddUser').onclick = async () => {
+    try { const du = await api('/api/admin/users'); openUserCreateModal(du.roles, () => { location.hash = '#/admin/users'; }); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+
+// 新增用户弹窗：管理后台「用户管理」与「概况 → 用户与权限」共用
+function openUserCreateModal(roles, onDone) {
+  const roleOptions = roles.map((r) => `<option value="${esc(r.code)}" ${r.code === 'advisor' ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  openModal(`
+    <div class="modal-h"><h3>新增用户</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <div class="form-grid">
+        <label class="field"><span>姓名 <em class="req">*</em></span><input id="uName" placeholder="真实姓名" autocomplete="off"></label>
+        <label class="field"><span>登录账号 <em class="req">*</em></span><input id="uAccount" placeholder="小写字母开头，如 chenwei" autocomplete="off"></label>
+        <label class="field"><span>职务</span><input id="uTitle" placeholder="如：顾问"></label>
+        <label class="field"><span>角色</span><select id="uRole">${roleOptions}</select></label>
+        <label class="field full"><span>初始密码（至少 6 位）</span><input id="uPass" value="123456"></label>
+      </div>
+      <div class="form-err" id="uErr" hidden></div>
+      <p class="form-note" style="margin-top:10px">创建后把「账号 + 初始密码」发给本人；登录后可在右上角自行修改密码。</p>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>取消</button>
+      <button class="btn primary" id="uOk">创建</button></div>`);
+  const err = $('#uErr');
+  const fail = (msg) => { err.textContent = msg; err.hidden = false; };
+  $('#uOk').onclick = async () => {
+    err.hidden = true;
+    const name = ($('#uName').value || '').trim();
+    const account = ($('#uAccount').value || '').trim().toLowerCase();
+    const title = ($('#uTitle').value || '').trim();
+    const pw = $('#uPass').value || '';
+    if (!name) return fail('请填写姓名');
+    if (!/^[a-z][a-z0-9._-]{1,29}$/.test(account)) return fail('账号需以字母开头、2–30 位，只能用小写字母、数字、点、下划线或短横线');
+    if (pw.length < 6) return fail('初始密码至少 6 位');
+    const btn = $('#uOk');
+    btn.disabled = true; btn.textContent = '创建中…';
+    try {
+      await api('/api/admin/users', { method: 'POST', body: {
+        name, account, title, role_code: $('#uRole').value, password: pw,
+      } });
+      closeModal();
+      toast(`已创建 ${name}（账号 ${account}，初始密码 ${pw}）`);
+      if (onDone) onDone();
+    } catch (e) {
+      btn.disabled = false; btn.textContent = '创建';
+      fail(e.message || '创建失败，请稍后再试');
+    }
+  };
 }
 
 async function adminUsers(body) {
@@ -2274,30 +2337,7 @@ async function adminUsers(body) {
       </tr>`).join('')}</tbody></table>
     </div></section>`;
 
-  $('#addUser').onclick = () => {
-    openModal(`
-      <div class="modal-h"><h3>新建账号</h3><button class="x" data-close>×</button></div>
-      <div class="modal-b">
-        <div class="form-grid">
-          <label class="field"><span>姓名</span><input id="uName"></label>
-          <label class="field"><span>账号</span><input id="uAccount" placeholder="英文或拼音"></label>
-          <label class="field"><span>职务</span><input id="uTitle" placeholder="如：顾问"></label>
-          <label class="field"><span>角色</span><select id="uRole">${roleSelect('advisor')}</select></label>
-          <label class="field full"><span>初始密码</span><input id="uPass" value="123456"></label>
-        </div>
-      </div>
-      <div class="modal-f"><button class="btn ghost" data-close>取消</button>
-        <button class="btn primary" id="uOk">创建</button></div>`);
-    $('#uOk').onclick = async () => {
-      try {
-        await api('/api/admin/users', { method: 'POST', body: {
-          name: $('#uName').value, account: $('#uAccount').value,
-          title: $('#uTitle').value, role_code: $('#uRole').value, password: $('#uPass').value,
-        } });
-        closeModal(); toast('已创建'); adminUsers(body);
-      } catch (e) { toast(e.message, true); }
-    };
-  };
+  $('#addUser').onclick = () => openUserCreateModal(d.roles, () => adminUsers(body));
 
   document.querySelectorAll('[data-edit]').forEach((b) => {
     b.onclick = () => {

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from app.core.security import User, audit, hash_password, require
 from app.db import insert, new_id, now_iso, q, q1, scalar, update
@@ -39,26 +40,51 @@ def list_users(tenant_id: str) -> list[dict]:
     )
 
 
+#: 登录账号规则：字母开头，2–30 位，小写字母 / 数字 / 点 / 下划线 / 短横线
+_ACCOUNT_RE = re.compile(r"^[a-z][a-z0-9._-]{1,29}$")
+
+
 def create_user(user: User, *, name: str, account: str, role_code: str, title: str = "",
                 password: str = "123456", ip: str = "") -> dict:
+    """新建登录账号（管理后台「用户管理 → 新增用户」）。"""
     require(user, "user.manage")
+    name = (name or "").strip()
+    account = (account or "").strip().lower()
+    title = (title or "").strip()
+    password = password or ""
+    if not name:
+        raise ValueError("请填写姓名")
+    if len(name) > 30:
+        raise ValueError("姓名不能超过 30 个字")
+    if not account:
+        raise ValueError("请填写登录账号")
+    if not _ACCOUNT_RE.match(account):
+        raise ValueError("账号需以字母开头、2–30 位，只能用小写字母、数字、点、下划线或短横线")
+    if len(password) < 6:
+        raise ValueError("初始密码至少 6 位")
+    if len(title) > 40:
+        raise ValueError("职务不能超过 40 个字")
     if q1("SELECT id FROM employee WHERE tenant_id = ? AND account = ?", (user.tenant_id, account)):
-        raise ValueError("账号已存在")
+        raise ValueError("账号已存在，请换一个账号名")
     if not q1("SELECT code FROM role WHERE code = ?", (role_code,)):
         raise ValueError("角色不存在")
     eid = new_id("emp")
     insert(
         "employee",
         {
-            "id": eid, "tenant_id": user.tenant_id, "name": name.strip(), "account": account.strip(),
-            "email": f"{account.strip()}@yunzhou.example", "mobile": "",
+            "id": eid, "tenant_id": user.tenant_id, "name": name, "account": account,
+            "email": f"{account}@yunzhou.example", "mobile": "",
             "password_hash": hash_password(password), "role_code": role_code,
             "title": title, "status": "active", "created_at": now_iso(),
         },
     )
     audit(user, "admin.user.create", resource_type="employee", resource_id=eid,
-          detail={"account": account, "role": role_code}, risk="medium", ip=ip)
-    return q1("SELECT id, name, account, title, role_code, status FROM employee WHERE id = ?", (eid,))
+          detail={"account": account, "role": role_code, "name": name}, risk="medium", ip=ip)
+    return q1(
+        "SELECT e.id, e.name, e.account, e.title, e.role_code, e.status, r.name AS role_name "
+        "FROM employee e LEFT JOIN role r ON r.code = e.role_code WHERE e.id = ?",
+        (eid,),
+    )
 
 
 def update_user(user: User, eid: str, *, role_code: str | None = None, title: str | None = None,
