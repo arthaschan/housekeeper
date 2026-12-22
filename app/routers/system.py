@@ -79,7 +79,7 @@ def info(user: User = Depends(current_user)):
     )
 
     return {
-        "product": "云舟 AI 工作站",
+        "product": "Zeto工作智能体",
         "version": "1.0.0",
         "build": config.BUILD_ID,
         "env": config.APP_ENV,

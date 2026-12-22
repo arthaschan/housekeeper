@@ -56,6 +56,7 @@ USERS = [
     ("admin", "顾行", "系统管理员", "admin", "管账号、角色与模型密钥"),
     ("shenyan", "沈砚", "总经理", "gm", "云舟团队 · 团队负责人"),
     ("xuqing", "许清", "秘书", "secretary", "总经理秘书 · 负责团队排期"),
+    ("lingling", "玲玲", "秘书（助理）", "secretary", "助理账号 · 秘书岗位"),
     ("zhouyu", "周予", "资深顾问", "advisor", "MDRT · 高净值客户"),
     ("linche", "林澈", "顾问", "advisor", "储蓄与教育金"),
     ("jiangxiao", "江晓", "新人顾问", "advisor", "入职 3 个月"),
@@ -70,6 +71,7 @@ INTEL_SOURCES = [
     ("美联储 · 决议与日历", "https://www.federalreserve.gov/newsevents.htm", "market", "联邦基金利率区间与下次议息日期"),
     ("友邦集团 · 新闻稿", "https://www.aia.com/en/media-centre/press-releases", "company", "集团新业务价值等指标；非保单利益"),
     ("路透 · 市场", "https://www.reuters.com/markets/", "media", "盘中价格只作快照，需注明时点"),
+    ("腾讯自选股 · 行情", "https://gu.qq.com/", "market", "美股、港股、A股主要指数；行情为时点快照，非投资建议"),
 ]
 
 TEACHING_PROPOSALS = [
@@ -253,26 +255,48 @@ def _mk_roles() -> None:
         )
 
 
+def _insert_user(account: str, name: str, title: str, role: str) -> None:
+    insert(
+        "employee",
+        {
+            "id": new_id("emp"),
+            "tenant_id": TENANT_ID,
+            "name": name,
+            "account": account,
+            "email": f"{account}@yunzhou.example",
+            "mobile": "",
+            "password_hash": hash_password("123456"),
+            "role_code": role,
+            "title": title,
+            "status": "active",
+            "created_at": now_iso(),
+        },
+    )
+
+
 def _mk_users() -> None:
     for account, name, title, role, note in USERS:
         if q1("SELECT id FROM employee WHERE tenant_id = ? AND account = ?", (TENANT_ID, account)):
             continue
-        insert(
-            "employee",
-            {
-                "id": new_id("emp"),
-                "tenant_id": TENANT_ID,
-                "name": name,
-                "account": account,
-                "email": f"{account}@yunzhou.example",
-                "mobile": "",
-                "password_hash": hash_password("123456"),
-                "role_code": role,
-                "title": title,
-                "status": "active",
-                "created_at": now_iso(),
-            },
-        )
+        _insert_user(account, name, title, role)
+
+
+def ensure_builtin_accounts() -> list[str]:
+    """已有数据库补齐后来新增的内置账号（如助理账号 lingling）；幂等。
+
+    只在租户已存在时补账号，缺角色就跳过——不覆盖任何已有账号的密码或岗位设置。
+    """
+    if not q1("SELECT id FROM tenant WHERE id = ?", (TENANT_ID,)):
+        return []
+    added: list[str] = []
+    for account, name, title, role, note in USERS:
+        if q1("SELECT id FROM employee WHERE tenant_id = ? AND account = ?", (TENANT_ID, account)):
+            continue
+        if not q1("SELECT code FROM role WHERE code = ?", (role,)):
+            continue
+        _insert_user(account, name, title, role)
+        added.append(account)
+    return added
 
 
 def _mk_spaces() -> dict:

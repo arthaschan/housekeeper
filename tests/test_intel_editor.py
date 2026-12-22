@@ -237,3 +237,61 @@ def test_latest_company_release_is_kept_even_outside_short_window(monkeypatch):
     assert captured["args"][3] < "2026-10-01"
     aia = [p for p in picked if p["channel"] == "aia_news"]
     assert [p["published_at"] for p in aia] == ["2026-10-30"]
+
+
+# ---------------------------------------------------------------------------
+# 股市情报：美股 / 港股 / A股（腾讯自选股行情接口）
+# ---------------------------------------------------------------------------
+def _tx_line(code: str, name: str, price: float, prev: float, pct: float,
+             ts: str = "2026-12-22 11:03:16") -> str:
+    f = [""] * 40
+    f[0], f[1], f[2], f[3], f[4] = "1", name, code, str(price), str(prev)
+    f[30], f[31], f[32], f[33], f[34] = ts, "0", str(pct), "", ""
+    return f'v_{code}="' + "~".join(f) + '";'
+
+
+def test_tencent_quote_parser_reads_fields_and_skips_bad_lines():
+    from app.intel import collect
+
+    text = (
+        _tx_line("sh000001", "上证指数", 3608.04, 3624.26, -0.45, "2026-12-22 11:18:15")
+        +         _tx_line("sz399001", "深证成指", 10703.09, 10833.03, -1.20, "20261222111812")
+        + 'v_bad="not-enough-fields";'
+    )
+    recs = collect._parse_tx_quotes(text, ["sh000001", "sz399001"])
+    assert [r["code"] for r in recs] == ["sh000001", "sz399001"]
+    assert recs[0]["price"] == 3608.04
+    assert recs[0]["pct"] == -0.45
+    assert recs[0]["time"] == "2026-12-22 11:18:15"
+    # A 股时间戳是紧凑 14 位，也要归一成 ISO 形式
+    assert recs[1]["time"] == "2026-12-22 11:18:12"
+
+
+def test_stock_quote_items_become_their_own_sections():
+    us = _item("美股三大指数行情 · 2026-12-22 05:43", channel="tx_us",
+               source="腾讯自选股 · 美股指数行情（腾讯行情接口）",
+               summary="道琼斯 49799.83（+0.45%）；纳斯达克 25017.28（+0.52%）")
+    hk = _item("港股主要指数行情 · 2026-12-22 11:03", channel="tx_hk",
+               source="腾讯自选股 · 港股指数行情（腾讯行情接口）",
+               summary="恒生指数 22287.47（+0.33%）；恒生科技指数 3599.00（-1.20%）")
+    cn = _item("A股主要指数行情 · 2026-12-22 11:18", channel="tx_cn",
+               source="腾讯自选股 · A股指数行情（腾讯行情接口）",
+               summary="上证指数 3608.04（-0.45%）；深证成指 10703.09（-1.20%）")
+    e_us, e_hk, e_cn = editor.write(us), editor.write(hk), editor.write(cn)
+    assert e_us.section == editor.SEC_US and "49799.83" in e_us.text and "保单" in e_us.why
+    assert e_hk.section == editor.SEC_HK and "恒生指数" in e_hk.text
+    assert e_cn.section == editor.SEC_CN and "上证指数" in e_cn.text
+    assert "不构成" in e_us.why or "不构成" in e_cn.why
+
+    groups, _ = editor.compose([cn, hk, us])
+    assert [g[0] for g in groups] == [editor.SEC_US, editor.SEC_HK, editor.SEC_CN]
+
+
+def test_daily_quotes_keep_only_the_newest_in_brief():
+    old = _item("美股三大指数行情 · 2026-12-19 05:43", channel="tx_us", day="2026-12-19",
+                source="腾讯自选股", summary="道琼斯 49000.00（-0.10%）")
+    new = _item("美股三大指数行情 · 2026-12-22 05:43", channel="tx_us", day="2026-12-22",
+                source="腾讯自选股", summary="道琼斯 49799.83（+0.45%）")
+    groups, _ = editor.compose([old, new])
+    body = groups[0][1]
+    assert len(body) == 1 and "49799.83" in body[0].text

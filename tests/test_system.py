@@ -262,7 +262,7 @@ def test_static_assets_ship_real_bytes(client):
         r = client.get(path)
         assert r.status_code == 200, path
         assert len(r.content) >= least, f"{path} 正文只有 {len(r.content)} 字节"
-    assert "云舟" in client.get("/").text
+    assert "Zeto工作智能体" in client.get("/").text
 
 
 def test_static_assets_are_never_cached(client):

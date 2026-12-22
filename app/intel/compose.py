@@ -63,7 +63,7 @@ def _concepts(title: str) -> set[str]:
 VALUABLE = re.compile(
     r"consultation|consult|guideline|circular|policy|liquidity|reserve|"
     r"renminbi|rmb|interest rate|hibor|exchange rate|scam|fraud|warning|"
-    r"insurance|premium|levy|capital|stress test|\bAIA\b|友邦|"
+    r"insurance|premium|levy|capital|stress test|\bAIA\b|友邦|指数行情|美股|港股|A股|"
     r"諮詢|咨询|指引|通函|政策|流動資金|流动资金|儲備|储备|人民幣|人民币|"
     r"利率|拆息|匯率|汇率|詐騙|诈骗|警示|保險|保险|保費|保费|徵費|征费|資本|資本",
     re.I,
@@ -80,6 +80,9 @@ SECTIONS = [
     ("利率与价格", re.compile(
         r"interest rate|hibor|federal funds|fomc|monetary|"
         r"利率|拆息|聯邦基金|联邦基金|貨幣政策|货币政策", re.I)),
+    ("美股", re.compile(r"美股|道琼斯|纳指|纳斯达克|标普500|道瓊斯|納指|納斯達克|標普500", re.I)),
+    ("港股", re.compile(r"港股|恒生指数|恒生科技|国企指数|恆生指數|國企指數", re.I)),
+    ("A股", re.compile(r"A股|上证指数|深证成指|创业板指|沪深300|上證指數|深證成指|創業板指|滬深300", re.I)),
 ]
 
 
@@ -109,7 +112,7 @@ def _has_cjk(s: str) -> bool:
     return bool(re.search(r"[\u4e00-\u9fff]", s or ""))
 
 
-def select_items(tenant_id: str, day_from: str, day_to: str, *, limit: int = 14) -> list[dict]:
+def select_items(tenant_id: str, day_from: str, day_to: str, *, limit: int = 17) -> list[dict]:
     # 公司稿（友邦官网）是低频的：10 天窗口经常一条都没有，「公司与产品」板块
     # 就长期空着。这里给 aia_news 单独放宽到最近 90 天，只取最新那一条，
     # 日期照实显示，不冒充今天新闻。
@@ -138,10 +141,10 @@ def select_items(tenant_id: str, day_from: str, day_to: str, *, limit: int = 14)
             continue
         kept.append(r)
 
-    # 每日行情（人民币中间价 / HIBOR 与总结余）只留窗口内最新一条。
-    # 10 天窗口里这两类就有 12~14 条，全算「有价值」会把金管局的支付卡统计、
-    # SVF 统计这类真正的新闻稿挤出 14 条候选上限，简报反而变空。
-    _DAILY = ("ccpr", "hkma_hibor")
+    # 每日行情（人民币中间价 / HIBOR 与总结余 / 美股、港股、A股指数）只留窗口内最新一条。
+    # 10 天窗口里这些每天都有一条，全算「有价值」会把金管局的支付卡统计、
+    # SVF 统计这类真正的新闻稿挤出候选上限，简报反而变空。
+    _DAILY = ("ccpr", "hkma_hibor", "tx_us", "tx_hk", "tx_cn")
     _newest: dict[str, str] = {}
     for r in kept:
         ch = r.get("channel")
@@ -176,11 +179,17 @@ def _section_of(title: str, channel: str) -> str:
         return "跨境资金与香港市场"
     if channel == "fed_rss":
         return "利率与价格"
+    if channel == "tx_us":
+        return "美股"
+    if channel == "tx_hk":
+        return "港股"
+    if channel == "tx_cn":
+        return "A股"
     return "其他动态"
 
 
 def group(items: list[dict]) -> list[tuple[str, list[dict]]]:
-    order = ["监管动态", "跨境资金与香港市场", "利率与价格", "其他动态"]
+    order = ["监管动态", "跨境资金与香港市场", "利率与价格", "美股", "港股", "A股", "其他动态"]
     buckets: dict[str, list[dict]] = {}
     for it in items:
         buckets.setdefault(it["section"], []).append(it)

@@ -1,5 +1,5 @@
 /* ============================================================
-   云舟 AI 工作站 · 前端（原生 JS，零构建）
+   Zeto工作智能体 · 前端（原生 JS，零构建）
    结构：状态 → 工具 → 鉴权 → 路由 → 七个页面 → 弹窗
    原则：所有服务端文本先转义再渲染 Markdown；权限由后端裁决，
         前端只负责「该不该显示入口」，不承担安全职责。
@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.7';
+const APP_VER = '1.5.8';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -149,7 +149,7 @@ function _zhObserve() {
 }
 function _zhSync() {
   document.documentElement.lang = UI_LANG === 'zh-Hant' ? 'zh-Hant' : 'zh-CN';
-  document.title = UI_LANG === 'zh-Hant' ? _zhS2T('云舟 AI 工作站') : '云舟 AI 工作站';
+  document.title = UI_LANG === 'zh-Hant' ? _zhS2T('Zeto工作智能体') : 'Zeto工作智能体';
   const btn = $('#langBtn');
   if (!btn) return;
   btn.textContent = UI_LANG === 'zh-Hant' ? '简体' : '繁體';

@@ -1,4 +1,4 @@
-"""云舟 AI 工作站 · 服务入口。
+"""Zeto工作智能体 · 服务入口。
 
 启动顺序：建表 → 种子数据（含素材导入）→ 注册路由 → 挂静态资源。
 任何一步失败都能定位到具体环节，而不是笼统的一个 500。
@@ -37,6 +37,12 @@ async def lifespan(app: FastAPI):
     else:
         registry.seed_models()
 
+    # 已有数据库补齐后来新增的内置账号（例如助理账号 lingling），幂等。
+    from app.seed import ensure_builtin_accounts
+    new_accounts = ensure_builtin_accounts()
+    if new_accounts:
+        print(f"[boot] 已补齐内置账号：{', '.join(new_accounts)}")
+
     # 代码里新增的型号（比如后来的 Gemini）在已有数据库上也要出现，
     # 否则升级后界面上看不到新供应商，只能被告知「重装一遍」。
     added = registry.sync_models()
@@ -56,7 +62,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="云舟 AI 工作站",
+    title="Zeto工作智能体",
     version="1.0.0",
     description="培训知识库 · 保险方案制作 · 金融情报 · 日程任务",
     lifespan=lifespan,
@@ -97,7 +103,7 @@ def health():
 @app.get("/api/meta")
 def meta():
     return {
-        "product": "云舟 AI 工作站",
+        "product": "Zeto工作智能体",
         "version": "1.0.0",
         "build": config.BUILD_ID,
         "tenant": "yunzhou",
@@ -105,6 +111,7 @@ def meta():
         "demo_accounts": [
             {"name": "沈砚", "role": "总经理", "account": "shenyan", "password": "123456"},
             {"name": "许清", "role": "秘书", "account": "xuqing", "password": "123456"},
+            {"name": "玲玲", "role": "秘书（助理）", "account": "lingling", "password": "123456"},
             {"name": "周予", "role": "顾问", "account": "zhouyu", "password": "123456"},
             {"name": "顾行", "role": "系统管理员", "account": "admin", "password": "123456"},
         ],

@@ -18,12 +18,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-#: 四个板块，顺序就是读者关心程度的顺序
+#: 板块，顺序就是读者关心程度的顺序
 SEC_REG = "监管与合规"
 SEC_FLOW = "跨境资金与香港市场"
 SEC_RATE = "利率、汇率与黄金"
+SEC_US = "美股"
+SEC_HK = "港股"
+SEC_CN = "A股"
 SEC_CO = "公司与产品"
-SECTION_ORDER = [SEC_REG, SEC_FLOW, SEC_RATE, SEC_CO]
+SECTION_ORDER = [SEC_REG, SEC_FLOW, SEC_RATE, SEC_US, SEC_HK, SEC_CN, SEC_CO]
 
 
 @dataclass(frozen=True)
@@ -306,6 +309,32 @@ def _aia(item: dict) -> Entry:
                  "**保单保证与分红**是客户利益，两者不是一回事。", False, item)
 
 
+#: 股市行情板块：通道 →（板块名，称谓，沟通口径）
+_QUOTE_META = {
+    "tx_us": (SEC_US, "美股三大指数",
+              "美股三大指数反映美元利率与科技股盈利预期，是客户茶余饭后最常问的话题。"
+              "指数涨跌与保单的保证利益、分红实现率没有直接关系，只作市场背景来讲；"
+              "不拿指数表现对比产品收益，也不给买卖建议。"),
+    "tx_hk": (SEC_HK, "港股主要指数",
+              "恒生指数、恒生科技与国企指数反映香港市场情绪，投连险与强积金的短期表现可能受其影响；"
+              "但保单保证与分红以公司正式公布的为准。客户问港股时只讲事实，"
+              "不把指数涨跌当成产品收益承诺，也不作个股推荐。"),
+    "tx_cn": (SEC_CN, "A股主要指数",
+              "A股主要指数反映内地市场风险偏好。客户若拿 A 股行情来比较储蓄险，"
+              "说明两者风险与期限不同：指数是波动资产，保单保证利益看合同条款；"
+              "只作背景说明，不构成收益对比或投资建议。"),
+}
+
+
+def _quotes(item: dict) -> Entry:
+    """腾讯自选股指数快照：数字来自腾讯行情接口，原样照抄。"""
+    sec, label, why = _QUOTE_META[item["channel"]]
+    day = _short_day(item.get("published_at") or "")
+    raw = (item.get("summary") or "").strip().rstrip("。；")
+    text = f"{label} {day}：{raw}。" if raw else f"{label} {day}行情已更新。"
+    return Entry(sec, text, why, False, item)
+
+
 def write(item: dict) -> Entry | None:
     """一条采集结果 → 一条能读的句子。返回 None 表示这条不进简报。"""
     title = item.get("title") or ""
@@ -317,6 +346,8 @@ def write(item: dict) -> Entry | None:
         return _hibor(item)
     if channel == "aia_news":
         return _aia(item)
+    if channel in _QUOTE_META:
+        return _quotes(item)
 
     org = _short_source(item.get("source_name") or "")
     day = _short_day(item.get("published_at") or "")
@@ -352,6 +383,8 @@ def _section_by_channel(channel: str) -> str:
         return SEC_RATE
     if channel == "aia_news":
         return SEC_CO
+    if channel in _QUOTE_META:
+        return _QUOTE_META[channel][0]
     return SEC_FLOW
 
 
@@ -361,9 +394,9 @@ def compose(items: list[dict]) -> tuple[list[tuple[str, list[Entry]]], list[Entr
     routine = [e for e in entries if e.routine]
     body = [e for e in entries if not e.routine]
 
-    # 中间价、HIBOR 天天有：窗口拉到 10 天后会同时出现好几天的数字。
+    # 中间价、HIBOR 与三大市场指数天天有：窗口拉到 10 天后会同时出现好几天的数字。
     # 简报要的是「今天什么价」，不是一排历史数字，所以每类只留最新那一条。
-    for ch in ("ccpr", "hkma_hibor"):
+    for ch in ("ccpr", "hkma_hibor", "tx_us", "tx_hk", "tx_cn"):
         rates = [e for e in body if e.item.get("channel") == ch]
         if len(rates) > 1:
             newest = max(rates, key=lambda e: e.item.get("published_at") or "")
