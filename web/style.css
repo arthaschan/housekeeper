@@ -94,11 +94,10 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible {
 .brand-mark { display: flex; align-items: center; gap: 11px; }
 .brand-mark.lg { margin-bottom: 40px; }
 .logo {
-  width: 38px; height: 38px; border-radius: 11px; flex: none;
-  background: var(--red);
-  color: #fff; display: grid; place-items: center;
-  font-family: var(--sans); font-size: 19px; font-weight: 700;
+  width: auto; height: 38px; flex: none; display: block;
+  object-fit: contain;
 }
+.brand-mark.lg .logo { height: 52px; }
 .brand-name { font-size: 15px; font-weight: 600; letter-spacing: .01em; }
 .brand-sub { font-size: 11.5px; opacity: .64; margin-top: 1px; }
 .login-left h2 {
