@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.11';
+const APP_VER = '1.5.12';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -392,7 +392,7 @@ function logout() {
 }
 
 /* 改自己的密码：人人可用，不需要任何管理权限。
-   管理员重置别人的密码在「管理后台 · 用户」里，走的是另一条路。 */
+   管理员重置别人的密码在「系统设置 → 用户管理」里，走的是另一条路。 */
 function selfPasswordModal() {
   openModal(`
     <div class="modal-h"><h3>修改登录密码</h3><button class="x" data-close>×</button></div>
@@ -404,7 +404,7 @@ function selfPasswordModal() {
         <input id="pmNew" type="password" autocomplete="new-password" placeholder="至少 8 位"></label>
       <label class="field" style="margin-top:12px"><span>再输一次</span>
         <input id="pmNew2" type="password" autocomplete="new-password" placeholder="两次要一致"></label>
-      <p class="form-note" style="margin-top:14px">忘了密码不用自助：找管理员在「管理后台 · 用户」里重置，他不需要知道旧密码。</p>
+      <p class="form-note" style="margin-top:14px">忘了密码不用自助：找管理员在「系统设置 → 用户管理」里重置，他不需要知道旧密码。</p>
     </div>
     <div class="modal-f"><button class="btn ghost" data-close>取消</button>
       <button class="btn primary" id="pmSave">保存新密码</button></div>`);
@@ -453,14 +453,15 @@ const TITLES = {
   proposal: ['保险方案', '先找相似案例，再出草稿，人工复核后使用'],
   kb: ['培训知识库', '资料目录、导入与内容缺口；问答请到工作台 AI 助手'],
   intel: ['金融情报', '今日简报，直接读'],
-  admin: ['管理后台', '账号、运行状况与审计'],
-  system: ['系统', '模型密钥、角色权限、登录密码；以后都放这里'],
+  admin: ['管理后台', '运行状况与审计'],
+  system: ['系统', '用户管理、角色权限、模型密钥；以后都放这里'],
 };
 
 //: 旧的地址留着不 404：模型与角色权限已经从「管理后台」搬到「系统」
 const LEGACY_ROUTES = {
   'admin/models': 'system/models',
   'admin/roles': 'system/roles',
+  'admin/users': 'system/users',
 };
 
 function renderNav(active) {
@@ -2016,8 +2017,10 @@ function importScheduleModal(isAdmin) {
 /* ---------------- 管理后台 ---------------- */
 async function pageAdmin(tab = 'overview') {
   if (!can('admin.all') && !can('user.manage')) return errorPage(new Error('无权进入管理后台'));
+  // 用户与角色统一放在「系统设置」；旧链接自动跳过去
+  if (tab === 'users') { location.hash = '#/system/users'; return; }
   const tabs = [
-    ['overview', '概况'], ['users', '用户管理'],
+    ['overview', '概况'],
     ...(can('admin.all') ? [['shared', '共享日程']] : []),
     ['audit', '审计'],
   ];
@@ -2029,7 +2032,6 @@ async function pageAdmin(tab = 'overview') {
   });
   const body = $('#adminBody');
   try {
-    if (tab === 'users') return await adminUsers(body);
     if (tab === 'shared') return await adminShared(body);
     if (tab === 'audit') return await adminAudit(body);
     await adminOverview(body);
@@ -2143,9 +2145,9 @@ const SYS_TABS = [
 ];
 const SYS_NEXT = ['通知与告警', '备份与恢复', '登录设备'];
 
-async function pageSystem(tab = 'models') {
+async function pageSystem(tab = 'users') {
   if (!can('admin.all')) return errorPage(new Error('无权进入系统设置'));
-  if (!SYS_TABS.some((t) => t.id === tab)) tab = 'models';
+  if (!SYS_TABS.some((t) => t.id === tab)) tab = 'users';
   $('#page').innerHTML = `
     <div class="sys-wrap">
       <nav class="sys-nav">
@@ -2226,17 +2228,6 @@ async function adminOverview(body) {
         .map(([k, v, u]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('')}
     </div>
     <section class="card" style="margin-bottom:16px">
-      <div class="card-h"><h2>用户与权限</h2><span class="sub">新增账号 · 分配角色 · 重置密码</span></div>
-      <div class="card-b">
-        <div class="row wrap" style="gap:10px">
-          <button class="btn primary sm" id="admAddUser">＋ 新增用户</button>
-          <button class="btn sm" id="admGoUsers">用户管理</button>
-          <a class="btn sm ghost" href="#/system/roles">角色与权限</a>
-        </div>
-        <div class="tiny muted" style="margin-top:8px;line-height:1.7">新增用户后把「姓名 / 登录账号 / 初始密码」发给本人即可登录；角色决定能看到哪些模块，停用后立即无法登录。</div>
-      </div>
-    </section>
-    <section class="card" style="margin-bottom:16px">
       <div class="card-h"><h2>日程管理</h2><span class="sub">共享日程批量导入 · 手机日历订阅</span></div>
       <div class="card-b">
         <div class="row wrap" style="gap:10px">
@@ -2263,14 +2254,9 @@ async function adminOverview(body) {
     </section>`;
   $('#admGoShared').onclick = () => { location.hash = '#/admin/shared'; };
   $('#admCalSync').onclick = () => calendarSyncModal();
-  $('#admGoUsers').onclick = () => { location.hash = '#/admin/users'; };
-  $('#admAddUser').onclick = async () => {
-    try { const du = await api('/api/admin/users'); openUserCreateModal(du.roles, () => { location.hash = '#/admin/users'; }); }
-    catch (e) { toast(e.message, true); }
-  };
 }
 
-// 新增用户弹窗：管理后台「用户管理」与「概况 → 用户与权限」共用
+// 新增用户弹窗：系统设置 → 用户管理 使用
 function openUserCreateModal(roles, onDone) {
   const roleOptions = roles.map((r) => `<option value="${esc(r.code)}" ${r.code === 'advisor' ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
   openModal(`

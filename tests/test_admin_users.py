@@ -61,12 +61,19 @@ def test_create_user_requires_user_manage_permission(client, h_advisor):
 
 
 def test_frontend_exposes_add_user_entry_points():
+    """用户管理与角色权限只放在「系统设置」里，管理后台不出现用户入口，登录页也不加提示。"""
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
     js = (root / "web" / "app.js").read_text(encoding="utf-8")
     html = (root / "web" / "index.html").read_text(encoding="utf-8")
     assert "function openUserCreateModal" in js
-    assert "admAddUser" in js and "admGoUsers" in js
     assert "{ id: 'users', label: '用户管理'" in js
-    assert "用户管理 → 新增用户" in html
+    assert "{ id: 'roles', label: '角色与权限'" in js
+    # 管理后台不再有用户标签与概况入口
+    assert "['users', '用户管理']" not in js
+    assert "admAddUser" not in js and "admGoUsers" not in js
+    # 旧链接会跳到系统设置
+    assert "location.hash = '#/system/users'" in js
+    # 登录页不再提示新增账号
+    assert "需要新账号" not in html
