@@ -35,7 +35,8 @@ BUILD_ID = _env("BUILD_ID", "2026-12-02-ws-v1")
 #: 对外访问地址（如 https://ws.example.com）：手机日历订阅链接用它拼；留空则按请求 Host 自动推断
 PUBLIC_BASE_URL = _env("PUBLIC_BASE_URL", "")
 
-DATA_DIR = Path(_env("DATA_DIR", "data"))
+_DATA_DIR_ENV = _env("DATA_DIR", "")
+DATA_DIR = Path(_DATA_DIR_ENV or "data")
 if not DATA_DIR.is_absolute():
     DATA_DIR = ROOT / DATA_DIR
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -51,11 +52,12 @@ CORPUS_DIR.mkdir(parents=True, exist_ok=True)
 DEMO_MODE = _flag("DEMO_MODE", False)
 
 #: 硬性约定（用户 2026-12-22 确认）：演示系统与正式系统的数据库彼此独立。
-#: 演示模式禁止落到仓库默认的正式库路径 data/workstation.db，避免误把演示种子写进正式库。
-if DEMO_MODE and DB_PATH.resolve() == (ROOT / "data" / "workstation.db").resolve():
+#: 演示模式必须显式指定自己的 DATA_DIR，不能走默认的 data/workstation.db，
+#: 否则两个实例会读写同一个库，演示种子会污染正式知识库。
+if DEMO_MODE and not _DATA_DIR_ENV:
     raise RuntimeError(
-        "DEMO_MODE=1 不能共用正式库 data/workstation.db："
-        "请给演示实例单独设置 DATA_DIR（线上为 /opt/zeto-demo/data）。"
+        "DEMO_MODE=1 不能共用正式库：必须显式设置独立的 DATA_DIR"
+        "（线上演示实例为 /opt/zeto-demo/data）。"
     )
 
 #: 正式站点把演示系统挂在 /demo 子路径时填演示实例的地址（如 http://127.0.0.1:8080）；留空不挂。

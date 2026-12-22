@@ -95,8 +95,8 @@ def test_demo_mode_uses_its_own_no_hit_message():
         config.DEMO_MODE = old
 
 
-def test_demo_mode_refuses_to_boot_on_the_production_db_path():
-    """硬性约定：演示模式必须使用自己的数据库目录，不能落在正式库 data/workstation.db 上。"""
+def test_demo_mode_refuses_to_boot_without_its_own_data_dir():
+    """硬性约定：演示模式必须显式指定自己的 DATA_DIR，不能走默认的正式库路径。"""
     import os
     import subprocess
     import sys
