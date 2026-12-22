@@ -125,6 +125,13 @@ def meta():
     return out
 
 
+# 演示系统挂在正式站点的 /demo 子路径下（云服务器安全组只放行 80/443 时的访问方式）。
+# 必须放在兜底静态路由之前，否则 /demo 会被当成前端页面吃掉。
+if config.DEMO_PROXY_TARGET:
+    from app.demo_proxy import build_router as _demo_proxy_router
+
+    app.include_router(_demo_proxy_router(config.DEMO_PROXY_TARGET))
+
 if WEB_DIR.exists():
     # 兜底路由必须最后注册：精确的 /api/* 路由先匹配，这里只接页面与静态文件
     app.include_router(webstatic.build_router())

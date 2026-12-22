@@ -50,6 +50,9 @@ CORPUS_DIR.mkdir(parents=True, exist_ok=True)
 #: 演示系统：知识库只写入内置的演示问答（app/demo_seed.py），不导入正式知识库。
 DEMO_MODE = _flag("DEMO_MODE", False)
 
+#: 正式站点把演示系统挂在 /demo 子路径时填演示实例的地址（如 http://127.0.0.1:8080）；留空不挂。
+DEMO_PROXY_TARGET = _env("DEMO_PROXY_TARGET", "")
+
 #: 强制本地引擎（不产生任何外部调用与费用），用于演示与测试
 LOCAL_ONLY = _flag("LOCAL_ONLY", False)
 
@@ -74,6 +77,7 @@ def runtime_profile() -> dict:
     return {
         "env": APP_ENV,
         "demo": DEMO_MODE,
+        "demo_proxy": bool(DEMO_PROXY_TARGET),
         "local_only": LOCAL_ONLY,
         "llm": "real" if (has_key and not LOCAL_ONLY) else "local",
         "llm_name": (active or {}).get("name") or "",

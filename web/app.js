@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.9';
+const APP_VER = '1.5.10';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -171,7 +171,13 @@ function initLang() {
 }
 
 /* ---------------- HTTP ---------------- */
+// 系统挂在子路径（如 /demo/）时，接口请求带上该前缀；挂在根路径时为空串。
+const BASE_PATH = (() => {
+  const p = location.pathname || '/';
+  return (p.length > 1 && p.endsWith('/')) ? p.replace(/\/+$/, '') : '';
+})();
 async function api(path, { method = 'GET', body, raw, blob } = {}) {
+  if (BASE_PATH && path.startsWith('/')) path = BASE_PATH + path;
   const headers = {};
   if (S.token) headers['X-WS-Token'] = S.token;
   if (body && !raw) headers['Content-Type'] = 'application/json';
