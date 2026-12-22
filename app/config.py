@@ -50,6 +50,14 @@ CORPUS_DIR.mkdir(parents=True, exist_ok=True)
 #: 演示系统：知识库只写入内置的演示问答（app/demo_seed.py），不导入正式知识库。
 DEMO_MODE = _flag("DEMO_MODE", False)
 
+#: 硬性约定（用户 2026-12-22 确认）：演示系统与正式系统的数据库彼此独立。
+#: 演示模式禁止落到仓库默认的正式库路径 data/workstation.db，避免误把演示种子写进正式库。
+if DEMO_MODE and DB_PATH.resolve() == (ROOT / "data" / "workstation.db").resolve():
+    raise RuntimeError(
+        "DEMO_MODE=1 不能共用正式库 data/workstation.db："
+        "请给演示实例单独设置 DATA_DIR（线上为 /opt/zeto-demo/data）。"
+    )
+
 #: 正式站点把演示系统挂在 /demo 子路径时填演示实例的地址（如 http://127.0.0.1:8080）；留空不挂。
 DEMO_PROXY_TARGET = _env("DEMO_PROXY_TARGET", "")
 

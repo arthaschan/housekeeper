@@ -93,3 +93,29 @@ def test_demo_mode_uses_its_own_no_hit_message():
         assert "培训知识库" in answer._NO_HIT["zh-hans"]
     finally:
         config.DEMO_MODE = old
+
+
+def test_demo_mode_refuses_to_boot_on_the_production_db_path():
+    """硬性约定：演示模式必须使用自己的数据库目录，不能落在正式库 data/workstation.db 上。"""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    env = {k: v for k, v in os.environ.items() if k not in ("DATA_DIR", "DEMO_MODE")}
+    env["DEMO_MODE"] = "1"
+    r = subprocess.run(
+        [sys.executable, "-c", "import app.config"],
+        cwd=str(root), env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert r.returncode != 0
+    assert "不能共用正式库" in (r.stderr + r.stdout)
+
+    # 独立的数据目录则可以正常启动
+    env["DATA_DIR"] = str(root / ".pytest_tmp" / "demo-independent")
+    r2 = subprocess.run(
+        [sys.executable, "-c", "import app.config as c; print(c.DEMO_MODE, c.DB_PATH.name)"],
+        cwd=str(root), env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert r2.returncode == 0 and r2.stdout.strip() == "True workstation.db"
