@@ -78,6 +78,12 @@ HK_PASS='...' python -m scripts.upload_pdfs \
 - SSH/SFTP 断线自动重建；
 - 上传进度日志：`.workbuddy/_pdf_upload_exact.log`；失败清单：`.workbuddy/_pdf_upload_failed.json`。
 
+### 实际执行结果（2026-12-23 15:09 完成）
+
+- 目标 6,969 个关联 PDF / 9.95 GiB；其中 4,853 个已在服务器，本轮新传 **2,116 个 / 3,889 MB**；
+- 结果：**成功 2,116，失败 0，未取 0，SSH 重连 0 次**，耗时 113.0 min；8 线程并发，平均 0.57 MB/s（受服务器 5 Mbps 公网带宽上限约束）；
+- 服务器接口抽验：`/api/kb/docs` 返回 7,466 篇文档、其中 **7,150 篇 `has_pdf`**；抽验 3 个 AIA 文档 `/api/kb/docs/{id}/pdf` 均返回 `200 application/pdf`、正文以 `%PDF-` 开头（1.0–2.0 MB）。
+
 ## 5. 留档文件索引
 
 | 文件 | 内容 |
@@ -88,3 +94,4 @@ HK_PASS='...' python -m scripts.upload_pdfs \
 | `data/pdf_unlinked_report.json` | 2,708 个未关联 PDF 的逐条分类明细与原因 |
 | `data/pdf_manifest.json` | 9,677 个唯一 PDF 的内容指纹清单（含路径、大小） |
 | `docs/新增资料补充知识库-操作手册.md` | 后续新增资料时的语料提取与重建流程 |
+| `.workbuddy/_pdf_upload_exact.log` | 本轮 2,116 个 PDF 的完整上传日志与最终结果（不入代码仓库） |
