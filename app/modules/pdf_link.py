@@ -58,27 +58,18 @@ class PdfIndex:
     """PDF 关联索引：优先读 pdf_links.json，缺席时按文件名回退匹配。"""
 
     def __init__(self) -> None:
-        self._sig: tuple = ()
         self._links: dict[str, str] = {}
         self._by_name: dict[str, list[Path]] = defaultdict(list)
         self._existing: set[Path] = set()
         self._fallback: dict[str, str] = {}
 
-    def _signature(self) -> tuple:
-        lf = link_file()
-        root = pdf_root()
-        lstat = lf.stat() if lf.exists() else None
-        rstat = root.stat()
-        return (
-            (lstat.st_mtime_ns, lstat.st_size) if lstat else None,
-            rstat.st_mtime_ns,
-        )
-
     def _refresh(self) -> None:
-        sig = self._signature()
-        if sig == self._sig:
-            return
-        self._sig = sig
+        """重建文件表。
+
+        不能只靠根目录 mtime 判断是否需要刷新：往已存在的深层子目录新增 PDF
+        不会改变根目录 mtime，会导致上传后列表一直看不到新文件。整棵目录只有
+        几千个文件时 os.walk 只需几十毫秒，批量接口一次查询只扫一遍。
+        """
         self._links = _load_links()
         root = pdf_root()
         self._by_name.clear()
