@@ -10,6 +10,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from app import config, scheduler, webstatic
 from app.core.security import PermissionDenied
@@ -75,6 +76,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# 知识库资料目录 JSON 6MB+，gzip 后约 400KB；PDF 等二进制类型不在压缩白名单里，不受影响
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
 app.add_exception_handler(PermissionDenied, permission_error_handler)
 app.add_exception_handler(ValueError, domain_error_handler)

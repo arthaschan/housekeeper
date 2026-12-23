@@ -789,6 +789,24 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
 .modal-b { padding: 18px 22px; }
 .modal-f { padding: 14px 22px 20px; display: flex; gap: 8px; justify-content: flex-end; }
 
+/* ---------------- 原始 PDF 预览弹窗（点击时才加载，等待时提示） ---------------- */
+.modal.tall { width: min(1000px, 100%); }
+.pdf-wait { display: flex; gap: 14px; align-items: flex-start; padding: 14px 2px 10px; }
+.pdf-wait b { display: block; font-size: 14px; margin-bottom: 6px; color: var(--ink); }
+.pdf-wait p { line-height: 1.8; margin: 0; }
+.pdf-wait-time { color: var(--red); margin-left: 2px; }
+.spinner {
+  flex: none; width: 22px; height: 22px; margin-top: 2px; border-radius: 50%;
+  border: 3px solid var(--line); border-top-color: var(--red);
+  animation: zspin .8s linear infinite;
+}
+@keyframes zspin { to { transform: rotate(360deg); } }
+.modal-b.pdf-body { padding: 14px 16px 0; }
+.pdf-frame { display: block; width: 100%; height: min(72vh, 760px); border: 0; border-radius: 12px; background: var(--surface); }
+@media (max-width: 720px) {
+  .pdf-frame { height: 64vh; }
+}
+
 .toast {
   position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
   background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 12px;

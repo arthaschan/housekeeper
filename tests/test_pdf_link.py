@@ -91,3 +91,111 @@ def test_pdf_index_is_safe_under_concurrent_refresh():
     with ThreadPoolExecutor(max_workers=6) as pool:
         for f in [pool.submit(deco, i) for i in range(6)]:
             f.result()
+
+
+# ---------------------------------------------------------------------------
+# 性能：列表只查缓存、不逐篇做模糊匹配；点开时才回退查找并持久缓存。
+# ---------------------------------------------------------------------------
+def test_fallback_match_is_lazy_cached_and_persisted():
+    from app.modules import pdf_link
+
+    root = pdf_link.pdf_root()
+    d = root / "懒查找测试"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "某产品说明文件ABC.pdf").write_bytes(b"%PDF-1.4\n")
+    title = "[系列]__目录A__某产品说明文件ABC_ab12cd"
+
+    idx = pdf_link.PdfIndex()
+    rows = [{"id": "doc_lazy_hit", "title": title}]
+    idx.decorate(rows)
+    assert rows[0]["has_pdf"] is None, "列表批量标注不该做模糊匹配（未查过为 None）"
+
+    # 点开时才按标题回退查找，并写入磁盘缓存
+    p = idx.path_for("doc_lazy_hit", title)
+    assert p is not None and p.name == "某产品说明文件ABC.pdf"
+    idx.save_fallback()
+    cache = json.loads((config.DATA_DIR / "pdf_fallback.json").read_text(encoding="utf-8"))
+    assert cache["doc_lazy_hit"].endswith("某产品说明文件ABC.pdf")
+
+    # 新实例（模拟重启）读到磁盘缓存：列表直接为 True，无需再匹配
+    idx2 = pdf_link.PdfIndex()
+    rows2 = [{"id": "doc_lazy_hit", "title": title}]
+    idx2.decorate(rows2)
+    assert rows2[0]["has_pdf"] is True
+
+    # 查过但没找到：缓存空串，列表为 False
+    miss_title = "[系列]__根本不存在_abcdef"
+    rows3 = [{"id": "doc_lazy_miss", "title": miss_title}]
+    idx2.decorate(rows3)
+    assert rows3[0]["has_pdf"] is None
+    assert idx2.path_for("doc_lazy_miss", miss_title) is None
+    idx2.save_fallback()
+    rows4 = [{"id": "doc_lazy_miss", "title": miss_title}]
+    idx2.decorate(rows4)
+    assert rows4[0]["has_pdf"] is False
+
+
+def test_pdf_index_reuses_snapshot_within_ttl():
+    from app.modules import pdf_link
+
+    idx = pdf_link.PdfIndex(ttl=60)
+    rows = [{"id": "doc_ttl", "title": ""}]
+    idx.decorate(rows)
+    snap0 = idx._snap
+    assert snap0 is not None
+    idx.decorate([{"id": "doc_ttl", "title": ""}])
+    assert idx._snap is snap0, "TTL 内应复用目录快照，不重复全目录扫描"
+
+
+# ---------------------------------------------------------------------------
+# 性能：列表只查缓存、不逐篇做模糊匹配；点开时才回退查找并持久缓存。
+# ---------------------------------------------------------------------------
+def test_fallback_match_is_lazy_cached_and_persisted():
+    from app.modules import pdf_link
+
+    root = pdf_link.pdf_root()
+    d = root / "懒查找测试"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "某产品说明文件ABC.pdf").write_bytes(b"%PDF-1.4\n")
+    title = "[系列]__目录A__某产品说明文件ABC_ab12cd"
+
+    idx = pdf_link.PdfIndex()
+    rows = [{"id": "doc_lazy_hit", "title": title}]
+    idx.decorate(rows)
+    assert rows[0]["has_pdf"] is None, "列表批量标注不该做模糊匹配（未查过为 None）"
+
+    # 点开时才按标题回退查找，并写入磁盘缓存
+    p = idx.path_for("doc_lazy_hit", title)
+    assert p is not None and p.name == "某产品说明文件ABC.pdf"
+    idx.save_fallback()
+    cache = json.loads((config.DATA_DIR / "pdf_fallback.json").read_text(encoding="utf-8"))
+    assert cache["doc_lazy_hit"].endswith("某产品说明文件ABC.pdf")
+
+    # 新实例（模拟重启）读到磁盘缓存：列表直接为 True，无需再匹配
+    idx2 = pdf_link.PdfIndex()
+    rows2 = [{"id": "doc_lazy_hit", "title": title}]
+    idx2.decorate(rows2)
+    assert rows2[0]["has_pdf"] is True
+
+    # 查过但没找到：缓存空串，列表为 False
+    miss_title = "[系列]__根本不存在_abcdef"
+    rows3 = [{"id": "doc_lazy_miss", "title": miss_title}]
+    idx2.decorate(rows3)
+    assert rows3[0]["has_pdf"] is None
+    assert idx2.path_for("doc_lazy_miss", miss_title) is None
+    idx2.save_fallback()
+    rows4 = [{"id": "doc_lazy_miss", "title": miss_title}]
+    idx2.decorate(rows4)
+    assert rows4[0]["has_pdf"] is False
+
+
+def test_pdf_index_reuses_snapshot_within_ttl():
+    from app.modules import pdf_link
+
+    idx = pdf_link.PdfIndex(ttl=60)
+    rows = [{"id": "doc_ttl", "title": ""}]
+    idx.decorate(rows)
+    snap0 = idx._snap
+    assert snap0 is not None
+    idx.decorate([{"id": "doc_ttl", "title": ""}])
+    assert idx._snap is snap0, "TTL 内应复用目录快照，不重复全目录扫描"

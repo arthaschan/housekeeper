@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.13';
+const APP_VER = '1.5.14';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -525,15 +525,21 @@ function loading(text = '加载中…') {
 }
 
 /* ---------------- 弹窗 ---------------- */
-function openModal(html, { wide = false } = {}) {
-  $('#modalBody').className = 'modal' + (wide ? ' wide' : '');
+function openModal(html, { wide = false, tall = false } = {}) {
+  $('#modalBody').className = 'modal' + (wide ? ' wide' : '') + (tall ? ' tall' : '');
   $('#modalBody').innerHTML = html;
   $('#modal').hidden = false;
   $('#modalBody').querySelectorAll('[data-close]').forEach((b) => {
     b.onclick = closeModal;
   });
 }
-function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = ''; }
+function closeModal() {
+  PDF_SEQ += 1;            // 关闭后迟到的 PDF 响应不再弹回
+  if (PDF_TIMER) { clearInterval(PDF_TIMER); PDF_TIMER = null; }
+  if (PDF_URL) { try { URL.revokeObjectURL(PDF_URL); } catch (_) {} PDF_URL = null; }
+  $('#modal').hidden = true;
+  $('#modalBody').innerHTML = '';
+}
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
 /* ---------------- 工作台 ---------------- */
@@ -888,18 +894,72 @@ document.addEventListener('keydown', (e) => {
   if (el) { e.preventDefault(); openSourceView(el.dataset.doc, el.dataset.seq); }
 });
 
-async function openPdf(docId) {
+/* 原始 PDF 按需打开：目录列表不加载 PDF，点「打开 PDF」时才去服务器查找并取文件。
+   资料库有几千份 PDF，查找+读取大文件可能要几秒，弹窗里明确提示并计时，避免用户以为卡死。 */
+let PDF_SEQ = 0;
+let PDF_TIMER = null;
+let PDF_URL = null;
+
+async function openPdf(docId, title) {
+  const seq = ++PDF_SEQ;
+  if (PDF_TIMER) { clearInterval(PDF_TIMER); PDF_TIMER = null; }
+  if (PDF_URL) { try { URL.revokeObjectURL(PDF_URL); } catch (_) {} PDF_URL = null; }
+  const heading = esc(prettyTitle(title || '') || '原始 PDF');
+  const t0 = Date.now();
+  openModal(`
+    <div class="modal-h"><h3>${heading}</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b">
+      <div class="pdf-wait">
+        <span class="spinner" aria-hidden="true"></span>
+        <div>
+          <b>正在查找并读取原始 PDF…</b>
+          <p class="muted small">原始 PDF 文件很多（几千份），查找需要一点时间，请稍候；文件较大时读取也会多等几秒。<span id="pdfWaitTime" class="pdf-wait-time"></span></p>
+        </div>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-close>先不等了</button></div>`, { wide: true, tall: true });
+  PDF_TIMER = setInterval(() => {
+    const el = $('#pdfWaitTime');
+    if (!el) return;
+    const s = Math.floor((Date.now() - t0) / 1000);
+    if (s >= 3) el.textContent = `已等待 ${s} 秒`;
+  }, 1000);
+  let blob;
   try {
-    const blob = await api(`/api/kb/docs/${encodeURIComponent(docId)}/pdf`, { blob: true });
-    const url = URL.createObjectURL(blob);
-    const w = window.open(url, '_blank');
-    if (!w) {
-      toast('浏览器拦截了弹窗，请允许本站弹窗后重试', true);
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } else {
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    }
-  } catch (e) { toast(e.message, true); }
+    blob = await api(`/api/kb/docs/${encodeURIComponent(docId)}/pdf`, { blob: true });
+  } catch (e) {
+    if (PDF_TIMER) { clearInterval(PDF_TIMER); PDF_TIMER = null; }
+    if (seq !== PDF_SEQ) return;
+    const missing = e && e.status === 404;
+    const tip = missing
+      ? '这篇资料目前没有关联到原始 PDF（资料库里只有文字版）。'
+      : '可能是网络波动或文件读取较慢，请稍后重试；如持续失败请联系管理员。';
+    openModal(`
+      <div class="modal-h"><h3>${heading}</h3><button class="x" data-close>×</button></div>
+      <div class="modal-b">
+        <p class="src-warn"><b>没能打开原始 PDF</b></p>
+        <p class="small muted" style="line-height:1.8">${esc(tip)}${(!missing && e && e.message) ? `<br><span class="tiny">（${esc(e.message)}）</span>` : ''}</p>
+      </div>
+      <div class="modal-f"><button class="btn primary" data-close>关闭</button></div>`, { wide: true, tall: true });
+    return;
+  }
+  if (PDF_TIMER) { clearInterval(PDF_TIMER); PDF_TIMER = null; }
+  if (seq !== PDF_SEQ) return;
+  const url = URL.createObjectURL(blob);
+  PDF_URL = url;
+  const secs = Math.max(1, Math.round((Date.now() - t0) / 1000));
+  const size = blob.size >= 1048576 ? `${(blob.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(blob.size / 1024))} KB`;
+  openModal(`
+    <div class="modal-h"><h3>${heading}</h3><button class="x" data-close>×</button></div>
+    <div class="modal-b pdf-body">
+      <iframe class="pdf-frame" src="${url}" title="原始 PDF"></iframe>
+    </div>
+    <div class="modal-f">
+      <span class="muted small" style="margin-right:auto">${size} · 用时 ${secs} 秒</span>
+      <a class="btn ghost" href="${url}" target="_blank" rel="noopener">新标签页打开</a>
+      <a class="btn ghost" href="${url}" download="${esc(String(title || '原始文件').replace(/[\\/:*?"<>|]/g, '_'))}.pdf">下载</a>
+      <button class="btn primary" data-close>关闭</button>
+    </div>`, { wide: true, tall: true });
 }
 
 async function openSourceView(docId, seq) {
@@ -954,7 +1014,7 @@ async function openSourceView(docId, seq) {
     </div>
     <div class="modal-f"><button class="btn primary" data-close>关闭</button></div>`, { wide: true });
   const pdfBtn = $('#srcOpenPdf');
-  if (pdfBtn) pdfBtn.onclick = () => openPdf(docId);
+  if (pdfBtn) pdfBtn.onclick = () => openPdf(docId, d.title);
   const box = $('#srcDoc');
   // 只滚内部列表，不把整个弹窗滚走（否则标题和引用片段会被滚出屏幕）
   const centerHit = () => {
@@ -976,11 +1036,21 @@ async function openSourceView(docId, seq) {
 }
 
 /* ---------------- 培训知识库 ---------------- */
-async function pageKb() {
+// 资料目录一次有几千篇、几 MB JSON：页面内复用 60 秒，返回列表不必重新等待；
+// 新导入/移除资料后传 force=true 强制刷新，用户也可点目录右上角「刷新」。
+let KB_CACHE = null;
+const KB_CACHE_MS = 60000;
+
+async function pageKb(force = false) {
   const manage = can('admin.all');
-  loading('加载知识库…');
   let data;
-  try { data = await api('/api/kb/docs'); } catch (e) { return errorPage(e); }
+  if (!force && KB_CACHE && Date.now() - KB_CACHE.at < KB_CACHE_MS) {
+    data = KB_CACHE.data;
+  } else {
+    loading('加载知识库…');
+    try { data = await api('/api/kb/docs'); } catch (e) { return errorPage(e); }
+    KB_CACHE = { at: Date.now(), data };
+  }
 
   const docs = data.docs || [];
   const stats = data.stats.training || {};
@@ -1004,8 +1074,9 @@ async function pageKb() {
 
     <div class="kb-grid">
       <section class="card">
-        <div class="card-h"><h2>资料目录</h2><span class="sub">按原始网盘文件夹分类，逐层点开</span>
+        <div class="card-h"><h2>资料目录</h2><span class="sub">按原始网盘文件夹分类，逐层点开 · 点开 PDF 时才按需加载</span>
           <div class="spacer"></div>
+          <button class="btn sm ghost" id="kbRefresh" title="重新从服务器加载资料目录">刷新目录</button>
           <input id="kbSearch" class="kb-search" placeholder="搜索标题、文件夹、标签…">
         </div>
         <div class="card-b">
@@ -1031,7 +1102,7 @@ async function pageKb() {
         </section>` : `
         <section class="card">
           <div class="card-h"><h2>资料说明</h2></div>
-          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：Agent、JP文件盘、区域秘书盘等可逐层点开；AIA 内部资料按原始 PDF 目录分为「产品线 › 产品 › 文件类型」，文件名即原始 PDF 名称；后台上传的资料在「新增与上传资料」。已关联原始 PDF 的资料会显示「打开 PDF」按钮，可直接核对原件。找不到时用右上角搜索（标题、文件夹、标签都能搜）。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
+          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：Agent、JP文件盘、区域秘书盘等可逐层点开；AIA 内部资料按原始 PDF 目录分为「产品线 › 产品 › 文件类型」，文件名即原始 PDF 名称；后台上传的资料在「新增与上传资料」。资料列表不加载 PDF 文件：已关联原始 PDF 的资料会显示「打开 PDF」按钮，点开时才去服务器查找原件（资料库有几千份 PDF，查找和读取可能需要几秒，弹窗里会提示等待）。找不到时用右上角搜索（标题、文件夹、标签都能搜），目录右上角「刷新目录」可重新加载最新列表。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
         </section>`}
       </div>
     </div>`;
@@ -1070,7 +1141,7 @@ async function pageKb() {
         <div style="font-size:12.5px;font-weight:600;line-height:1.5">${esc(d.doc_name || d.title)}</div>
         <div class="tiny muted">${d.series ? esc(d.series) + ' · ' : ''}${esc(d.chunk_count)} 段 · ${esc(fmtDateCN(d.created_at))}${inSearch && d.folder_path && d.folder_path.length ? ' · ' + esc(d.folder_path.join(' / ')) : ''}</div>
       </div>
-      ${d.has_pdf ? `<button class="btn sm ghost doc-pdf-btn" data-pdf="${esc(d.id)}" title="打开原始 PDF">打开 PDF</button>` : ''}
+      ${d.has_pdf !== false ? `<button class="btn sm ghost doc-pdf-btn" data-pdf="${esc(d.id)}" data-pdf-title="${esc(d.title)}" title="点击时才去查找原始 PDF（资料很多，可能需要几秒）">打开 PDF</button>` : ''}
       <span class="tiny muted">查看</span>
     </div>`;
 
@@ -1115,7 +1186,7 @@ async function pageKb() {
       el.onclick = () => { curPath = curPath.concat(el.dataset.folder); shown = PAGE; render(); };
     });
     list.querySelectorAll('[data-pdf]').forEach((el) => {
-      el.onclick = (e) => { e.stopPropagation(); openPdf(el.dataset.pdf); };
+      el.onclick = (e) => { e.stopPropagation(); openPdf(el.dataset.pdf, el.dataset.pdfTitle); };
     });
     list.querySelectorAll('[data-doc]').forEach((el) => {
       el.onclick = () => openDocDetail(el.dataset.doc, manage);
@@ -1125,6 +1196,7 @@ async function pageKb() {
   };
   render();
   $('#kbSearch').oninput = () => { kw = ($('#kbSearch').value || '').trim(); shown = PAGE; render(); };
+  $('#kbRefresh').onclick = () => pageKb(true);
 
   const gapBox = $('#gapList');
   if (gapBox) {
@@ -1180,13 +1252,13 @@ async function openDocDetail(id, manage) {
       </div>`);
     if (d.pdf_available) {
       const pdfBtn = $('#docOpenPdf');
-      if (pdfBtn) pdfBtn.onclick = () => openPdf(id);
+      if (pdfBtn) pdfBtn.onclick = () => openPdf(id, d.title);
     }
     if (manage) {
       const del = $('#docDel');
       if (del) del.onclick = async () => {
         if (!confirm('从知识库移除这篇资料？原文文件不受影响。')) return;
-        try { await api(`/api/kb/docs/${id}`, { method: 'DELETE' }); closeModal(); toast('已移除'); pageKb(); }
+        try { await api(`/api/kb/docs/${id}`, { method: 'DELETE' }); closeModal(); toast('已移除'); pageKb(true); }
         catch (e) { toast(e.message, true); }
       };
     }
@@ -1212,11 +1284,11 @@ async function uploadFile(file) {
     if (r.archive) {
       const t = r.totals || {};
       toast(`压缩包处理完：入库 ${t.ingested || 0} 篇` + (t.deduped ? `，${t.deduped} 篇已在库` : '') + (t.skipped ? `，跳过 ${t.skipped} 个` : ''));
-      pageKb();
+      pageKb(true);
       showArchiveResult(r);
     } else {
       toast(r.deduped ? '这篇资料已在库里，未重复入库' : `入库完成：${r.chunks} 段`);
-      pageKb();
+      pageKb(true);
     }
   } catch (e) {
     toast(e.message, true);
@@ -1254,7 +1326,7 @@ function pasteModal() {
         method: 'POST',
         body: { title: $('#mTitle').value, text: $('#mText').value, tags: ['培训'] },
       });
-      closeModal(); toast(`已入库：${r.chunks} 段`); pageKb();
+      closeModal(); toast(`已入库：${r.chunks} 段`); pageKb(true);
     } catch (e) { toast(e.message, true); }
   };
 }
@@ -2614,6 +2686,7 @@ function wireUserMenu() {
 
 function boot() {
   S.booted = true;
+  KB_CACHE = null;            // 换账号/重新登录：资料目录缓存作废
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#userName').textContent = S.user.name;
