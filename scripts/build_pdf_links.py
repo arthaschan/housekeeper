@@ -49,14 +49,23 @@ def grams(s: str, n: int = 3) -> set[str]:
     return {s[i:i + n] for i in range(len(s) - n + 1)}
 
 
-def md5(path: Path) -> str:
+def fingerprint(path: Path, size: int) -> str:
+    """快速内容指纹：大小 + 首尾各 128KB 的 MD5。
+
+    同体积 PDF 全量读盘在网盘/机械盘上极慢（29 GiB 需二十多分钟）；
+    首尾块 + 大小对 PDF 去重已足够可靠，且可在上传阶段再做全量校验。
+    """
     h = hashlib.md5()
+    h.update(str(size).encode("ascii"))
+    sample = 128 * 1024
     with path.open("rb") as f:
-        while True:
-            b = f.read(1024 * 1024)
-            if not b:
-                break
-            h.update(b)
+        h.update(f.read(sample))
+        if size > sample * 2:
+            f.seek(-sample, os.SEEK_END)
+            h.update(f.read(sample))
+        elif size > sample:
+            f.seek(sample)
+            h.update(f.read(size - sample))
     return h.hexdigest()
 
 
@@ -94,7 +103,7 @@ def collect(roots: list[Path]) -> tuple[list[dict], dict]:
             continue
         for root, p, _ in group:
             try:
-                h = md5(p)
+                h = fingerprint(p, size)
             except OSError:
                 h = f"err:{root.name}/{p}"
             if h not in unique:
