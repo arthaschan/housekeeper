@@ -4,7 +4,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -36,15 +36,21 @@ def ask(body: AskIn, request: Request, user: User = Depends(current_user)):
 
 
 @router.get("/docs")
-def docs(kind: str = "training", user: User = Depends(current_user)):
+def docs(request: Request, kind: str = "training", user: User = Depends(current_user)):
     require(user, "kb.read")
-    manage = user.is_admin
-    return {
-        "docs": mod.list_documents(user.tenant_id, kind),
-        "stats": mod.stats(user.tenant_id),
-        "gaps": mod.gap_questions(user.tenant_id) if manage else [],
-        "can_manage": manage,
-    }
+    accept_gzip = "gzip" in (request.headers.get("accept-encoding") or "").lower()
+    out = mod.docs_bytes(
+        user, kind,
+        accept_gzip=accept_gzip,
+        if_none_match=request.headers.get("if-none-match") or "",
+    )
+    headers = {"ETag": out["etag"], "Vary": "Accept-Encoding", "Cache-Control": "private, no-cache"}
+    if out["not_modified"]:
+        return Response(status_code=304, headers=headers)
+    if accept_gzip:
+        headers["Content-Encoding"] = "gzip"
+        return Response(content=out["gz"], media_type="application/json", headers=headers)
+    return Response(content=out["raw"], media_type="application/json", headers=headers)
 
 
 @router.get("/docs/{doc_id}")

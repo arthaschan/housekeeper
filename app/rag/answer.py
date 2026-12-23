@@ -354,6 +354,16 @@ def _extractive_answer(question: str, hits: list[dict], locale: str = "zh-hans")
     return localize(f"资料中的相关表述如下：\n{body}", locale)
 
 
+def _invalidate_kb_docs(tenant_id: str) -> None:
+    """零命中/低置信拒答会进入管理员看到的「内容缺口」，目录缓存需失效。"""
+    try:
+        from app.modules import kb as kb_mod
+
+        kb_mod.invalidate_docs_cache(tenant_id)
+    except Exception:  # noqa: BLE001  缓存失效失败不影响主流程
+        pass
+
+
 def answer(
     user: User,
     question: str,
@@ -399,6 +409,7 @@ def answer(
             "retrieved": [],
         }
         audit(user, "kb.ask", resource_type="knowledge", detail={"q": question, "hit": 0}, ip=ip)
+        _invalidate_kb_docs(user.tenant_id)
         return res
 
     top_score = hits[0]["score"]
@@ -432,6 +443,7 @@ def answer(
             user, "ai.output.refused", resource_type="knowledge",
             detail={"q": question, "confidence": confidence}, risk="medium", ip=ip,
         )
+        _invalidate_kb_docs(user.tenant_id)
         return res
 
     context = _build_context(hits)

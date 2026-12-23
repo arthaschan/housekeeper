@@ -5,8 +5,12 @@
 """
 from __future__ import annotations
 
+import gzip as _gzip
+import hashlib as _hashlib
 import json
 import re
+import threading as _threading
+import time as _time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -118,7 +122,103 @@ def list_documents(tenant_id: str, kind: str = "training") -> list[dict]:
     return out
 
 
+# ---------------- 目录响应缓存（并发性能） ----------------
+# 实测（2026-12-23 线上压测）：每请求都要把 7466 篇资料重新做
+# json.loads / doc_folder / 4MB 序列化 / gzip，单次约 0.5s，而且几乎全是
+# 持有 GIL 的 Python/C 计算——多线程无法并行，10 个并发请求就要排 10 秒，
+# 100 人混合访问时把线程池占满，连 5ms 的轻接口也被拖到 20 秒。
+# 资料目录很少变化，因此按「数据指纹」缓存最终响应字节（原始 + gzip）：
+# 指纹由文档表聚合 + PDF 关联文件 mtime/size 组成，变了才重建。
+_DOCS_TTL = 120.0      # 兜底过期：指纹覆盖不到的改动（如同长度改标题）最多这么久可见
+_STATS_TTL = 30.0
+_CACHE_LOCK = _threading.Lock()
+_DOCS_CACHE: dict[tuple[str, str, bool], dict] = {}
+_STATS_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def invalidate_docs_cache(tenant_id: str = "") -> None:
+    """资料发生变化（上传/录入/归档、问答产生新缺口）后清空目录缓存。"""
+    with _CACHE_LOCK:
+        if tenant_id:
+            for k in [k for k in _DOCS_CACHE if k[0] == tenant_id]:
+                _DOCS_CACHE.pop(k, None)
+            _STATS_CACHE.pop(tenant_id, None)
+        else:
+            _DOCS_CACHE.clear()
+            _STATS_CACHE.clear()
+
+
+def _pdf_cache_sig() -> tuple:
+    """PDF 关联/回退匹配文件变化会影响 has_pdf，纳入目录缓存指纹。"""
+    from app.modules import pdf_link
+
+    def sig(p: Path) -> tuple[int, int] | None:
+        try:
+            st = p.stat()
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+
+    return (sig(pdf_link.link_file()), sig(pdf_link._fallback_file()))
+
+
+def _docs_fingerprint(tenant_id: str, kind: str) -> tuple | None:
+    """每次请求实时聚合一次（7466 行约几毫秒），保证上传/删除/改标题立刻反映到缓存。"""
+    sp = space_by_kind(tenant_id, kind)
+    if not sp:
+        return None
+    r = q1(
+        """SELECT COUNT(*) AS n, COALESCE(MAX(created_at), '') AS m,
+                  COALESCE(SUM(LENGTH(title)), 0) AS tl,
+                  COALESCE(SUM(CASE WHEN status = 'archived' THEN 1 ELSE 0 END), 0) AS ar,
+                  COALESCE(SUM(chunk_count), 0) AS ck
+             FROM document WHERE tenant_id = ? AND space_id = ?""",
+        (tenant_id, sp["id"]),
+    )
+    return (r["n"], r["m"], r["tl"], r["ar"], r["ck"], sp["id"], _pdf_cache_sig())
+
+
+def docs_bytes(user: User, kind: str = "training", *, accept_gzip: bool = False,
+               if_none_match: str = "") -> dict:
+    """返回 ``/api/kb/docs`` 的响应字节：{'raw','gz','etag','not_modified'}。"""
+    key = (user.tenant_id, kind, bool(user.is_admin))
+    fp = _docs_fingerprint(user.tenant_id, kind)
+    now = _time.monotonic()
+    with _CACHE_LOCK:
+        ent = _DOCS_CACHE.get(key)
+        if ent and ent["fp"] == fp and now - ent["at"] < _DOCS_TTL:
+            raw, gz, etag = ent["raw"], ent["gz"], ent["etag"]
+        else:
+            ent = None
+    if ent is None:
+        manage = user.is_admin
+        payload = {
+            "docs": list_documents(user.tenant_id, kind),
+            "stats": stats(user.tenant_id),
+            "gaps": gap_questions(user.tenant_id) if manage else [],
+            "can_manage": manage,
+        }
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = _gzip.compress(raw, 5)
+        etag = '"' + _hashlib.md5(raw).hexdigest()[:16] + '"'
+        with _CACHE_LOCK:
+            _DOCS_CACHE[key] = {"fp": fp, "raw": raw, "gz": gz, "etag": etag, "at": now}
+    return {
+        "raw": raw,
+        "gz": gz,
+        "etag": etag,
+        "not_modified": bool(if_none_match and etag in if_none_match),
+    }
+
+
 def stats(tenant_id: str) -> dict:
+    """知识库概况。chunk 表的 COUNT 是百万行级全表统计，单次上百毫秒且不随并发扩展，
+    这里做短 TTL 缓存（资料变化时由写操作/问答清空）。"""
+    now = _time.monotonic()
+    with _CACHE_LOCK:
+        hit = _STATS_CACHE.get(tenant_id)
+        if hit and now - hit[0] < _STATS_TTL:
+            return {k: dict(v) for k, v in hit[1].items()}
     out = {}
     for kind in ("training", "proposal", "intel"):
         sp = space_by_kind(tenant_id, kind)
@@ -132,6 +232,8 @@ def stats(tenant_id: str) -> dict:
             ),
             "chunks": scalar("SELECT COUNT(*) FROM chunk WHERE space_id = ?", (sp["id"],), 0),
         }
+    with _CACHE_LOCK:
+        _STATS_CACHE[tenant_id] = (now, {k: dict(v) for k, v in out.items()})
     return out
 
 
@@ -148,6 +250,7 @@ def add_text(user: User, *, title: str, text: str, tags: list[str] | None = None
     )
     audit(user, "kb.ingest", resource_type="document", resource_id=res["doc_id"],
           detail={"title": title, "chunks": res["chunks"], "deduped": res["deduped"]}, ip=ip)
+    invalidate_docs_cache(user.tenant_id)
     return res
 
 
@@ -197,6 +300,7 @@ def add_file(user: User, *, filename: str, data: bytes | None = None,
     )
     audit(user, "kb.upload", resource_type="document", resource_id=res["doc_id"],
           detail={"file": filename, "chunks": res["chunks"], "deduped": res["deduped"]}, ip=ip)
+    invalidate_docs_cache(user.tenant_id)
     return res
 
 
@@ -239,6 +343,7 @@ def _add_archive(user: User, *, filename: str, path: Path, safe_name: str,
           resource_id=documents[0]["doc_id"] if documents else "",
           detail={"file": filename, "extracted": len(extracted), "ingested": ingested,
                   "deduped": deduped, "skipped": skipped_total}, ip=ip)
+    invalidate_docs_cache(user.tenant_id)
     return {
         "archive": True,
         "filename": filename,
@@ -257,6 +362,7 @@ def archive(user: User, doc_id: str, ip: str = "") -> None:
     if not row:
         raise ValueError("文档不存在")
     delete_document(doc_id)
+    invalidate_docs_cache(user.tenant_id)
     audit(user, "kb.archive", resource_type="document", resource_id=doc_id,
           detail={"title": row["title"]}, risk="medium", ip=ip)
 
