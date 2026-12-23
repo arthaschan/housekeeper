@@ -128,12 +128,19 @@ def list_documents(tenant_id: str, kind: str = "training") -> list[dict]:
 # 持有 GIL 的 Python/C 计算——多线程无法并行，10 个并发请求就要排 10 秒，
 # 100 人混合访问时把线程池占满，连 5ms 的轻接口也被拖到 20 秒。
 # 资料目录很少变化，因此按「数据指纹」缓存最终响应字节（原始 + gzip）：
-# 指纹由文档表聚合 + PDF 关联文件 mtime/size 组成，变了才重建。
-_DOCS_TTL = 120.0      # 兜底过期：指纹覆盖不到的改动（如同长度改标题）最多这么久可见
-_STATS_TTL = 30.0
+# 指纹由文档表聚合（短缓存 1 秒）+ PDF 关联文件 mtime/size（实时）组成。
+# 并发保护：同一 key 只允许一个线程重建（single-flight）；TTL 过期但指纹没变时
+# 先用旧内容、后台线程刷新（stale-while-revalidate），避免过期瞬间全体重建。
+_DOCS_TTL = 120.0      # 超过后触发后台刷新（旧内容照常返回）
+_DOCS_MAX_STALE = 1800.0  # 后台刷新迟迟没完成时的兜底上限
+_STATS_TTL = 300.0     # 资料变更时写操作会主动清空
+_FP_TTL = 1.0          # 文档表聚合指纹的短缓存；PDF 文件变化实时检查
 _CACHE_LOCK = _threading.Lock()
 _DOCS_CACHE: dict[tuple[str, str, bool], dict] = {}
 _STATS_CACHE: dict[str, tuple[float, dict]] = {}
+_FP_CACHE: dict[tuple[str, str], tuple[float, tuple | None]] = {}
+_BUILD_LOCKS: dict[tuple[str, str, bool], _threading.Lock] = {}
+_BUILDING: set[tuple[str, str, bool]] = set()
 
 
 def invalidate_docs_cache(tenant_id: str = "") -> None:
@@ -142,14 +149,17 @@ def invalidate_docs_cache(tenant_id: str = "") -> None:
         if tenant_id:
             for k in [k for k in _DOCS_CACHE if k[0] == tenant_id]:
                 _DOCS_CACHE.pop(k, None)
+            for k in [k for k in _FP_CACHE if k[0] == tenant_id]:
+                _FP_CACHE.pop(k, None)
             _STATS_CACHE.pop(tenant_id, None)
         else:
             _DOCS_CACHE.clear()
+            _FP_CACHE.clear()
             _STATS_CACHE.clear()
 
 
 def _pdf_cache_sig() -> tuple:
-    """PDF 关联/回退匹配文件变化会影响 has_pdf，纳入目录缓存指纹。"""
+    """PDF 关联/回退匹配文件变化会影响 has_pdf，实时检查（仅两次 stat）。"""
     from app.modules import pdf_link
 
     def sig(p: Path) -> tuple[int, int] | None:
@@ -163,7 +173,13 @@ def _pdf_cache_sig() -> tuple:
 
 
 def _docs_fingerprint(tenant_id: str, kind: str) -> tuple | None:
-    """每次请求实时聚合一次（7466 行约几毫秒），保证上传/删除/改标题立刻反映到缓存。"""
+    """数据指纹：(文档表聚合, PDF 关联文件签名)。文档表部分短缓存 1 秒。"""
+    key = (tenant_id, kind)
+    now = _time.monotonic()
+    with _CACHE_LOCK:
+        hit = _FP_CACHE.get(key)
+        if hit and now - hit[0] < _FP_TTL:
+            return (hit[1], _pdf_cache_sig())
     sp = space_by_kind(tenant_id, kind)
     if not sp:
         return None
@@ -175,40 +191,82 @@ def _docs_fingerprint(tenant_id: str, kind: str) -> tuple | None:
              FROM document WHERE tenant_id = ? AND space_id = ?""",
         (tenant_id, sp["id"]),
     )
-    return (r["n"], r["m"], r["tl"], r["ar"], r["ck"], sp["id"], _pdf_cache_sig())
+    db_fp = (r["n"], r["m"], r["tl"], r["ar"], r["ck"], sp["id"])
+    with _CACHE_LOCK:
+        _FP_CACHE[key] = (now, db_fp)
+    return (db_fp, _pdf_cache_sig())
+
+
+def _build_docs_bytes(user: User, kind: str) -> tuple[bytes, bytes, str]:
+    manage = user.is_admin
+    payload = {
+        "docs": list_documents(user.tenant_id, kind),
+        "stats": stats(user.tenant_id),
+        "gaps": gap_questions(user.tenant_id) if manage else [],
+        "can_manage": manage,
+    }
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    gz = _gzip.compress(raw, 5)
+    etag = '"' + _hashlib.md5(raw).hexdigest()[:16] + '"'
+    return raw, gz, etag
+
+
+def _store_docs(key: tuple[str, str, bool], fp: tuple | None, user: User, kind: str) -> dict:
+    raw, gz, etag = _build_docs_bytes(user, kind)
+    ent = {"fp": fp, "raw": raw, "gz": gz, "etag": etag, "at": _time.monotonic()}
+    with _CACHE_LOCK:
+        _DOCS_CACHE[key] = ent
+    return ent
+
+
+def _bg_rebuild_docs(key: tuple[str, str, bool], user: User, kind: str) -> None:
+    try:
+        fp = _docs_fingerprint(user.tenant_id, kind)
+        _store_docs(key, fp, user, kind)
+    except Exception:  # noqa: BLE001  后台刷新失败保留旧缓存即可
+        pass
+    finally:
+        with _CACHE_LOCK:
+            _BUILDING.discard(key)
+
+
+def _docs_resp(ent: dict, if_none_match: str) -> dict:
+    return {
+        "raw": ent["raw"],
+        "gz": ent["gz"],
+        "etag": ent["etag"],
+        "not_modified": bool(if_none_match and ent["etag"] in if_none_match),
+    }
 
 
 def docs_bytes(user: User, kind: str = "training", *, accept_gzip: bool = False,
                if_none_match: str = "") -> dict:
     """返回 ``/api/kb/docs`` 的响应字节：{'raw','gz','etag','not_modified'}。"""
+    del accept_gzip
     key = (user.tenant_id, kind, bool(user.is_admin))
     fp = _docs_fingerprint(user.tenant_id, kind)
     now = _time.monotonic()
     with _CACHE_LOCK:
         ent = _DOCS_CACHE.get(key)
-        if ent and ent["fp"] == fp and now - ent["at"] < _DOCS_TTL:
-            raw, gz, etag = ent["raw"], ent["gz"], ent["etag"]
-        else:
-            ent = None
-    if ent is None:
-        manage = user.is_admin
-        payload = {
-            "docs": list_documents(user.tenant_id, kind),
-            "stats": stats(user.tenant_id),
-            "gaps": gap_questions(user.tenant_id) if manage else [],
-            "can_manage": manage,
-        }
-        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        gz = _gzip.compress(raw, 5)
-        etag = '"' + _hashlib.md5(raw).hexdigest()[:16] + '"'
+        if ent and ent["fp"] == fp:
+            if now - ent["at"] < _DOCS_TTL:
+                return _docs_resp(ent, if_none_match)
+            # 指纹没变、只是 TTL 到期：先用旧内容，至多一个后台线程去刷新
+            if now - ent["at"] < _DOCS_MAX_STALE:
+                if key not in _BUILDING:
+                    _BUILDING.add(key)
+                    _threading.Thread(target=_bg_rebuild_docs, args=(key, user, kind),
+                                      name="kb-docs-refresh", daemon=True).start()
+                return _docs_resp(ent, if_none_match)
+        lock = _BUILD_LOCKS.setdefault(key, _threading.Lock())
+    # 指纹变化或没有缓存：同一 key 只让一个线程重建，其余线程等它建好后直接用
+    with lock:
         with _CACHE_LOCK:
-            _DOCS_CACHE[key] = {"fp": fp, "raw": raw, "gz": gz, "etag": etag, "at": now}
-    return {
-        "raw": raw,
-        "gz": gz,
-        "etag": etag,
-        "not_modified": bool(if_none_match and etag in if_none_match),
-    }
+            ent = _DOCS_CACHE.get(key)
+            if ent and ent["fp"] == fp and _time.monotonic() - ent["at"] < _DOCS_MAX_STALE:
+                return _docs_resp(ent, if_none_match)
+        ent = _store_docs(key, fp, user, kind)
+        return _docs_resp(ent, if_none_match)
 
 
 def stats(tenant_id: str) -> dict:
