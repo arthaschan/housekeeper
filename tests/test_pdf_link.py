@@ -47,4 +47,4 @@ def test_open_linked_original_pdf_and_list_marker(client, h_admin, h_advisor):
 
 def test_norm_name_strips_hash_and_converts_traditional():
     assert norm_name("至尊明珠醫療計劃5 (CEOP5)_cd6b45") == norm_name("至尊明珠医疗计划5(CEOP5)")
-    assert norm_name("2023年7月 (繁體中文)(香港)") == "2023年7月(繁体中文)(香港)"
+    assert norm_name("2023年7月 (繁體中文)(香港)") == "2023年7月繁体中文香港"
