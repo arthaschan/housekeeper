@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.12';
+const APP_VER = '1.5.13';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -176,25 +176,39 @@ const BASE_PATH = (() => {
   const p = location.pathname || '/';
   return (p.length > 1 && p.endsWith('/')) ? p.replace(/\/+$/, '') : '';
 })();
+let ROUTE_SEQ = 0;
 async function api(path, { method = 'GET', body, raw, blob } = {}) {
   if (BASE_PATH && path.startsWith('/')) path = BASE_PATH + path;
+  const seq = ROUTE_SEQ;
+  const fail = (msg, status) => {
+    const err = new Error(msg || (status ? `请求失败（HTTP ${status}）` : '请求失败，请检查网络后重试'));
+    err.routeSeq = seq;
+    err.status = status || 0;
+    return err;
+  };
   const headers = {};
   if (S.token) headers['X-WS-Token'] = S.token;
   if (body && !raw) headers['Content-Type'] = 'application/json';
-  const res = await fetch(path, {
-    method, headers, body: raw ? body : (body ? JSON.stringify(body) : undefined),
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method, headers, body: raw ? body : (body ? JSON.stringify(body) : undefined),
+    });
+  } catch (e) {
+    throw fail((e && e.message) || '请求失败，请检查网络后重试', 0);
+  }
   if (res.status === 401) {
     S.token = ''; localStorage.removeItem('ws_token');
     if (S.booted) { S.booted = false; showLogin(); }
-    throw new Error('未登录或登录已过期');
+    throw fail('未登录或登录已过期', 401);
   }
   if (res.ok && blob) return res.blob();
   const ct = res.headers.get('content-type') || '';
-  const data = ct.includes('application/json') ? await res.json() : await res.text();
+  let data = null;
+  try { data = ct.includes('application/json') ? await res.json() : await res.text(); } catch (_) { data = null; }
   if (!res.ok) {
-    const detail = (data && data.detail) || (typeof data === 'string' ? data : '请求失败');
-    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    const detail = (data && data.detail) || (typeof data === 'string' ? data.trim() : '');
+    throw fail(typeof detail === 'string' ? detail : JSON.stringify(detail), res.status);
   }
   return data;
 }
@@ -487,6 +501,7 @@ function setHeader(id, crumb = '') {
 
 function route() {
   if (!S.user) return;
+  ROUTE_SEQ += 1;
   const hash = (location.hash || '#/workbench').replace(/^#\//, '');
   if (LEGACY_ROUTES[hash]) { location.hash = '#/' + LEGACY_ROUTES[hash]; return; }
   const [page, arg] = hash.split('/');
@@ -2562,7 +2577,10 @@ function intelStatus(s) {
   return { draft: '草稿', approved: '已审', published: '已发布', archived: '已归档' }[s] || s;
 }
 function errorPage(e) {
-  $('#page').innerHTML = `<div class="empty"><b>出错了</b>${esc(e.message)}</div>`;
+  // 上一次点击留下的请求晚到失败时，不要把用户已经切过去的页面覆盖成「出错了」
+  if (e && e.routeSeq !== undefined && e.routeSeq !== ROUTE_SEQ) return;
+  const msg = (e && e.message) ? e.message : '请求失败，请稍后重试';
+  $('#page').innerHTML = `<div class="empty"><b>出错了</b>${esc(msg)}</div>`;
 }
 
 /* ---------------- 启动 ---------------- */

@@ -342,3 +342,14 @@ def test_intel_generate_uses_collected_items(client, h_shenyan):
     body = r.json()["content_md"]
     assert "https://example.com/facts-1" in body
     assert "HKMA announces new liquidity facility" in body
+
+
+def test_stale_page_error_does_not_overwrite_newer_page():
+    """旧页面的请求晚到失败时不应把已切过去的新页面覆盖成「出错了」。"""
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parent.parent / "web" / "app.js").read_text(encoding="utf-8")
+    assert "ROUTE_SEQ += 1" in js
+    assert "err.routeSeq = seq" in js
+    assert "e.routeSeq !== undefined && e.routeSeq !== ROUTE_SEQ" in js
+    assert "请求失败（HTTP ${status}）" in js
