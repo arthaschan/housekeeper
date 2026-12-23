@@ -65,6 +65,8 @@ class PdfIndex:
         # 导致 /api/kb/docs 返回 500（2026-12-23 线上实际踩到）。用可重入锁串行化。
         self._lock = threading.RLock()
         self._links: dict[str, str] = {}
+        self._ok_links: dict[str, str] = {}
+        self._rel_set: set[str] = set()
         self._by_name: dict[str, list[Path]] = defaultdict(list)
         self._existing: set[Path] = set()
         self._fallback: dict[str, str] = {}
@@ -81,31 +83,39 @@ class PdfIndex:
             root = pdf_root()
             self._by_name.clear()
             self._existing.clear()
+            self._rel_set.clear()
             for dirpath, _, names in os.walk(root):
                 for n in names:
                     if n.lower().endswith(".pdf"):
                         p = Path(dirpath) / n
+                        rel = p.relative_to(root).as_posix()
+                        self._rel_set.add(rel)
                         self._by_name[norm_name(p.stem)].append(p)
-                        self._existing.add(p.resolve())
-            self._fallback.clear()
+                        self._existing.add(p)
+            # doc_id -> 相对路径，只保留文件确实存在的。用相对路径查表代替逐篇 resolve()，
+            # 7000+ 篇文档的列表接口能省掉数千次系统调用。
+            self._ok_links = {}
+            for doc_id, rel in self._links.items():
+                norm_rel = str(rel or "").replace("\\", "/").lstrip("./")
+                if norm_rel in self._rel_set:
+                    self._ok_links[doc_id] = norm_rel
+            # 命中缓存保留（下次刷新用 _rel_set 校验文件还在）；未命中的清掉，便于新文件出现后被匹配
+            self._fallback = {k: v for k, v in self._fallback.items() if v}
 
     def path_for(self, doc_id: str, title: str = "", *, refresh: bool = True) -> Path | None:
         """返回 doc_id 对应的原始 PDF 绝对路径；找不到返回 None。"""
         with self._lock:
             if refresh:
                 self._refresh()
-            root = pdf_root().resolve()
-            rel = self._links.get(doc_id)
+            root = pdf_root()
+            rel = self._ok_links.get(doc_id)
             if rel:
-                p = (root / rel).resolve()
-                if root in p.parents and p in self._existing:
-                    return p
+                return root / rel
             # 回退：按文档标题末段（去掉 [系列] 与 __ 目录前缀、内容哈希）匹配
             if title:
-                if doc_id in self._fallback and self._fallback[doc_id]:
-                    cached = Path(self._fallback[doc_id])
-                    if root in cached.parents and cached.resolve() in self._existing:
-                        return cached
+                cached = self._fallback.get(doc_id) or ""
+                if cached and cached in self._rel_set:
+                    return root / cached
                 m = _TITLE_SERIES.match(title)
                 rest = (m.group(2) if m else title).strip()
                 segs = [x.strip() for x in rest.split("__") if x.strip()]
@@ -120,7 +130,7 @@ class PdfIndex:
                             1 for part in p.relative_to(root).parts[:-1]
                             if norm_name(part) in dparts))
                 hit = cands[0] if cands else None
-                self._fallback[doc_id] = str(hit) if hit else ""
+                self._fallback[doc_id] = hit.relative_to(root).as_posix() if hit else ""
                 return hit
             return None
 
