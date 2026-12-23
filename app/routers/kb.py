@@ -3,12 +3,15 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from app.core.security import User, require, require_admin
+from app.db import q1
 from app.modules import kb as mod
+from app.modules import pdf_link
 from app.rag.answer import answer
 from app.routers.deps import client_ip, current_user
 
@@ -51,6 +54,24 @@ def doc_detail(doc_id: str, user: User = Depends(current_user)):
     if not row:
         raise ValueError("文档不存在")
     return row
+
+
+@router.get("/docs/{doc_id}/pdf")
+def doc_pdf(doc_id: str, download: int = 0, user: User = Depends(current_user)):
+    """打开/下载该文档对应的原始 PDF（需要先登录且有 kb.read 权限）。"""
+    require(user, "kb.read")
+    row = q1("SELECT title FROM document WHERE id = ? AND tenant_id = ?", (doc_id, user.tenant_id))
+    if not row:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    path = pdf_link.get_pdf(doc_id, row["title"] or "")
+    if not path or not path.is_file():
+        raise HTTPException(status_code=404, detail="这篇资料尚未关联原始 PDF")
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=path.name,
+        content_disposition_type="attachment" if download else "inline",
+    )
 
 
 @router.post("/text")

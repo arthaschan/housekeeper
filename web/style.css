@@ -587,6 +587,7 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
 .doc-item { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-2); align-items: flex-start; }
 .doc-item:last-child { border-bottom: 0; }
 .doc-item a { overflow-wrap: anywhere; }
+.doc-pdf-btn { flex: none; margin-top: 1px; white-space: nowrap; }
 .file-ico {
   width: 34px; height: 40px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line);
   display: grid; place-items: center; font-size: 9.5px; color: var(--ink-3); flex: none;

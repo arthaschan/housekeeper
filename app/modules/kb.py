@@ -100,6 +100,8 @@ def list_documents(tenant_id: str, kind: str = "training") -> list[dict]:
         r["series"] = meta["series"]
         r["folder_path"] = meta["folder"]
         r["doc_name"] = meta["name"]
+    from app.modules.pdf_link import decorate as decorate_pdf
+    decorate_pdf(rows)
     return rows
 
 
@@ -294,4 +296,6 @@ def doc_detail(tenant_id: str, doc_id: str) -> dict | None:
         return None
     chunks = q("SELECT seq, heading, text FROM chunk WHERE doc_id = ? ORDER BY seq", (doc_id,))
     row["chunks"] = chunks
+    from app.modules.pdf_link import has_pdf
+    row["pdf_available"] = has_pdf(doc_id, row.get("title") or "")
     return row

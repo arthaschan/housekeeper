@@ -873,6 +873,20 @@ document.addEventListener('keydown', (e) => {
   if (el) { e.preventDefault(); openSourceView(el.dataset.doc, el.dataset.seq); }
 });
 
+async function openPdf(docId) {
+  try {
+    const blob = await api(`/api/kb/docs/${encodeURIComponent(docId)}/pdf`, { blob: true });
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, '_blank');
+    if (!w) {
+      toast('浏览器拦截了弹窗，请允许本站弹窗后重试', true);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } else {
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
 async function openSourceView(docId, seq) {
   if (!docId) return;
   openModal(`
@@ -911,18 +925,21 @@ async function openSourceView(docId, seq) {
         <span>第 ${hit.seq + 1} / ${chunks.length} 段</span>
         ${hit.heading ? `<span>${esc(hit.heading)}</span>` : ''}
       </div>
-      <p class="src-note">下面展示的是入库时保存的<strong>脱敏文字版</strong>（从原始文件提取而成），不是原始 PDF 文件本身；页码标题以提取时的标记为准。</p>
-      ${sheet ? '<p class="src-warn">这一页原文是表格，已按原文的「版本 / 语言 / 文件类别」重新排成表格，方便阅读。PTA、ADD 开头的只是原文里的<strong>文件编号</strong>，不是可点击的链接，也不是可下载的附件——资料库里只有文字版，没有原始 PDF。</p>' : (codeLike ? '<p class="src-warn">这段文字像是从表格/编号页提取的：一行一个编号，列与列的关系在文字提取时已丢失。像 PTA999229.1214、ADD000092.1214 这样的编号只是原文里的文字，不是可点击的链接；原始 PDF 不在资料库内，无法从这里打开。</p>' : '')}
+      <p class="src-note">下面展示的是入库时保存的<strong>文字版</strong>（从原始 PDF 提取而成）；${d.pdf_available ? '可点下方「打开原始 PDF」核对原件。' : '这篇资料暂未关联原始 PDF。'}</p>
+      ${sheet ? `<p class="src-warn">这一页原文是表格，已按原文的「版本 / 语言 / 文件类别」重新排成表格，方便阅读。PTA、ADD 开头的只是原文里的<strong>文件编号</strong>，不是可点击的链接，也不是可下载的附件${d.pdf_available ? '；可点「打开原始 PDF」核对原件。' : '——资料库里只有文字版，没有原始 PDF。'}</p>` : (codeLike ? `<p class="src-warn">这段文字像是从表格/编号页提取的：一行一个编号，列与列的关系在文字提取时已丢失。像 PTA999229.1214、ADD000092.1214 这样的编号只是原文里的文字，不是可点击的链接${d.pdf_available ? '；可点「打开原始 PDF」核对原件。' : '；原始 PDF 不在资料库内，无法从这里打开。'}</p>` : '')}
       <div class="src-label">引用片段</div>
       <div class="src-excerpt">${sheet ? codeSheetHtml(sheet) : esc(reflowText(hit.text))}</div>
       ${samePage.length > 1 ? `<div class="src-label" style="margin-top:14px">同一页的段落（共 ${samePage.length} 段，引用段已高亮）</div>
       <div class="doc-chunks" id="srcDoc">${samePage.map(chunkHtml).join('')}</div>` : '<div class="doc-chunks" id="srcDoc"></div>'}
       <div style="display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap">
         <button class="btn ghost" id="srcShowAll">查看全文（共 ${chunks.length} 段）</button>
+        ${d.pdf_available ? '<button class="btn ghost" id="srcOpenPdf">打开原始 PDF</button>' : ''}
         <span class="muted small" id="srcState"></span>
       </div>
     </div>
     <div class="modal-f"><button class="btn primary" data-close>关闭</button></div>`, { wide: true });
+  const pdfBtn = $('#srcOpenPdf');
+  if (pdfBtn) pdfBtn.onclick = () => openPdf(docId);
   const box = $('#srcDoc');
   // 只滚内部列表，不把整个弹窗滚走（否则标题和引用片段会被滚出屏幕）
   const centerHit = () => {
@@ -999,7 +1016,7 @@ async function pageKb() {
         </section>` : `
         <section class="card">
           <div class="card-h"><h2>资料说明</h2></div>
-          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：Agent、JP文件盘、区域秘书盘等可逐层点开；AIA 内部资料按原始 PDF 目录分为「产品线 › 产品 › 文件类型」，文件名即原始 PDF 名称；后台上传的资料在「新增与上传资料」。找不到时用右上角搜索（标题、文件夹、标签都能搜）。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
+          <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：Agent、JP文件盘、区域秘书盘等可逐层点开；AIA 内部资料按原始 PDF 目录分为「产品线 › 产品 › 文件类型」，文件名即原始 PDF 名称；后台上传的资料在「新增与上传资料」。已关联原始 PDF 的资料会显示「打开 PDF」按钮，可直接核对原件。找不到时用右上角搜索（标题、文件夹、标签都能搜）。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
         </section>`}
       </div>
     </div>`;
@@ -1038,6 +1055,7 @@ async function pageKb() {
         <div style="font-size:12.5px;font-weight:600;line-height:1.5">${esc(d.doc_name || d.title)}</div>
         <div class="tiny muted">${d.series ? esc(d.series) + ' · ' : ''}${esc(d.chunk_count)} 段 · ${esc(fmtDateCN(d.created_at))}${inSearch && d.folder_path && d.folder_path.length ? ' · ' + esc(d.folder_path.join(' / ')) : ''}</div>
       </div>
+      ${d.has_pdf ? `<button class="btn sm ghost doc-pdf-btn" data-pdf="${esc(d.id)}" title="打开原始 PDF">打开 PDF</button>` : ''}
       <span class="tiny muted">查看</span>
     </div>`;
 
@@ -1080,6 +1098,9 @@ async function pageKb() {
     list.innerHTML = html;
     list.querySelectorAll('[data-folder]').forEach((el) => {
       el.onclick = () => { curPath = curPath.concat(el.dataset.folder); shown = PAGE; render(); };
+    });
+    list.querySelectorAll('[data-pdf]').forEach((el) => {
+      el.onclick = (e) => { e.stopPropagation(); openPdf(el.dataset.pdf); };
     });
     list.querySelectorAll('[data-doc]').forEach((el) => {
       el.onclick = () => openDocDetail(el.dataset.doc, manage);
@@ -1138,9 +1159,14 @@ async function openDocDetail(id, manage) {
         </div>
       </div>
       <div class="modal-f">
+        ${d.pdf_available ? '<button class="btn ghost" id="docOpenPdf">打开原始 PDF</button>' : ''}
         ${manage ? '<button class="btn ghost" id="docDel">移除这篇资料</button>' : ''}
         <button class="btn primary" data-close>关闭</button>
       </div>`);
+    if (d.pdf_available) {
+      const pdfBtn = $('#docOpenPdf');
+      if (pdfBtn) pdfBtn.onclick = () => openPdf(id);
+    }
     if (manage) {
       const del = $('#docDel');
       if (del) del.onclick = async () => {

@@ -1,0 +1,144 @@
+"""原始 PDF 与知识库文档的关联索引。
+
+原始 PDF 由上传脚本按源目录结构放在 ``corpus/原始PDF/`` 下，
+同时生成 ``data/pdf_links.json``：``{doc_id: "微盘资料/.../xxx.pdf"}``。
+本模块负责：
+- 安全解析相对路径（防止路径穿越）；
+- 给 ``/api/kb/docs`` 列表的每篇文档标注 ``has_pdf``；
+- 索引文件缺席时，按规范化文件名做一次回退匹配（便于未跑上传脚本的环境）。
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from app import config
+from app.rag.zh import to_simplified
+
+PDF_DIR_NAME = "原始PDF"
+LINK_FILE_NAME = "pdf_links.json"
+
+_HASH = re.compile(r"_([0-9a-f]{6,10})$", re.I)
+_PUNCT = re.compile(r"[\s_\-—–·.,,、（）()\[\]【】「」『』:：;；!！?？'\"“”‘’/\\]+")
+_TITLE_SERIES = re.compile(r"^\[([^\]]+)\]\s*(.*)$", re.S)
+
+
+def pdf_root() -> Path:
+    d = config.CORPUS_DIR / PDF_DIR_NAME
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def link_file() -> Path:
+    return config.DATA_DIR / LINK_FILE_NAME
+
+
+def norm_name(text: str) -> str:
+    """规范化文件名/标题末段：繁转简、去内容哈希后缀、去标点空白。"""
+    s = to_simplified(text or "")
+    s = _HASH.sub("", s)
+    return _PUNCT.sub("", s).lower()
+
+
+def _load_links() -> dict[str, str]:
+    path = link_file()
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+class PdfIndex:
+    """PDF 关联索引：优先读 pdf_links.json，缺席时按文件名回退匹配。"""
+
+    def __init__(self) -> None:
+        self._sig: tuple = ()
+        self._links: dict[str, str] = {}
+        self._by_name: dict[str, list[Path]] = defaultdict(list)
+        self._existing: set[Path] = set()
+        self._fallback: dict[str, str] = {}
+
+    def _signature(self) -> tuple:
+        lf = link_file()
+        root = pdf_root()
+        lstat = lf.stat() if lf.exists() else None
+        rstat = root.stat()
+        return (
+            (lstat.st_mtime_ns, lstat.st_size) if lstat else None,
+            rstat.st_mtime_ns,
+        )
+
+    def _refresh(self) -> None:
+        sig = self._signature()
+        if sig == self._sig:
+            return
+        self._sig = sig
+        self._links = _load_links()
+        root = pdf_root()
+        self._by_name.clear()
+        self._existing.clear()
+        for dirpath, _, names in os.walk(root):
+            for n in names:
+                if n.lower().endswith(".pdf"):
+                    p = Path(dirpath) / n
+                    self._by_name[norm_name(p.stem)].append(p)
+                    self._existing.add(p.resolve())
+        self._fallback.clear()
+
+    def path_for(self, doc_id: str, title: str = "", *, refresh: bool = True) -> Path | None:
+        """返回 doc_id 对应的原始 PDF 绝对路径；找不到返回 None。"""
+        if refresh:
+            self._refresh()
+        root = pdf_root().resolve()
+        rel = self._links.get(doc_id)
+        if rel:
+            p = (root / rel).resolve()
+            if root in p.parents and p in self._existing:
+                return p
+        # 回退：按文档标题末段（去掉 [系列] 与 __ 目录前缀、内容哈希）匹配
+        if title:
+            if doc_id in self._fallback and self._fallback[doc_id]:
+                cached = Path(self._fallback[doc_id])
+                if root in cached.parents and cached.resolve() in self._existing:
+                    return cached
+            m = _TITLE_SERIES.match(title)
+            rest = (m.group(2) if m else title).strip()
+            segs = [x.strip() for x in rest.split("__") if x.strip()]
+            key = norm_name(segs[-1] if segs else rest)
+            cands = self._by_name.get(key, [])
+            if not cands and len(key) >= 8:
+                cands = [p for n, ps in self._by_name.items()
+                         for p in ps if len(n) >= 8 and (key in n or n in key)]
+                if len(cands) > 1:
+                    dparts = {norm_name(x) for x in segs[:-1]}
+                    cands.sort(key=lambda p: -sum(
+                        1 for part in p.relative_to(root).parts[:-1]
+                        if norm_name(part) in dparts))
+            hit = cands[0] if cands else None
+            self._fallback[doc_id] = str(hit) if hit else ""
+            return hit
+        return None
+
+
+_INDEX = PdfIndex()
+
+
+def get_pdf(doc_id: str, title: str = "") -> Path | None:
+    return _INDEX.path_for(doc_id, title)
+
+
+def has_pdf(doc_id: str, title: str = "") -> bool:
+    return get_pdf(doc_id, title) is not None
+
+
+def decorate(rows: list[dict]) -> None:
+    """原地给文档列表加 ``has_pdf`` 标记（一次刷新，批量 O(N) 查表）。"""
+    _INDEX._refresh()
+    for r in rows:
+        r["has_pdf"] = _INDEX.path_for(r["id"], r.get("title") or "", refresh=False) is not None
