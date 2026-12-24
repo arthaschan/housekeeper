@@ -1526,8 +1526,7 @@ a:hover { color: var(--red); }
 }
 .app .btn.primary { background: linear-gradient(90deg, #4c63e8, #3346c8); border-color: transparent; }
 .app .asst-av { background: linear-gradient(135deg, #5b6df0, #3d4fd6); }
-.app .wb-chat-h h2 { font-size: 0; }
-.app .wb-chat-h h2::after { content: "Zeto AI 助手"; font-size: 16px; font-weight: 700; color: #263150; }
+.app .wb-chat-h h2 { font-size: 16px; font-weight: 700; color: #263150; }
 
 /* 输入框色块加重，发送按钮加重 */
 .app .wb-chat .composer {
@@ -1651,7 +1650,6 @@ html.mobile .mobile-guard { margin-top: 12px; }
 html.mobile .login-field input { font-size: 16px; }
 html.mobile .login-topbar { padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 0; }
 html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28px; }
-html.mobile .app .wb-chat-h h2::after { font-size: 14px; }
 
 /* ==================== v3.1 科技肌理底纹：保底卡片可读性 ==================== */
 .app .main::before {
@@ -1696,3 +1694,12 @@ html.mobile .app .wb-chat-h h2::after { font-size: 14px; }
   filter: saturate(1.06) contrast(1.02);
 }
 html.mobile .app .main::before { left: 0 !important; height: 40vh; }
+
+/* ==================== v3.2.1 输入框蓝色色块改用科技数据流图片填充 ==================== */
+.app .wb-chat .composer {
+  background:
+    linear-gradient(90deg, rgba(222, 231, 255, .74), rgba(232, 239, 255, .60)),
+    url('workbench-corner.jpg?v=3.2.0') center center / cover no-repeat;
+  border-color: #a9baf7;
+}
+.app .wb-chat .composer textarea::placeholder { color: #2f3c60; }
