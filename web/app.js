@@ -618,7 +618,7 @@ async function pageWorkbench() {
         <div class="wb-chat-h">
           <div class="asst-av">云</div>
           <div>
-            <h2>Zeto AI 助手</h2>
+            <h2>AI 助手</h2>
             <div class="sub">${esc(d.greeting)} · 今天 ${events.length} 项日程、${st.task_open || 0} 件待办</div>
           </div>
           <div class="spacer"></div>
