@@ -1415,3 +1415,113 @@ a:hover { color: var(--red); }
 /* 已移除独立底部横幅，仅保留工作台底纹 */
 .bottom-banner { display: none !important; }
 .app .page { padding-bottom: 28px; }
+
+/* ============================================================
+   手机网页端（html.mobile 由 app.js 按手机视口切换）
+   仅开放：工作台（纯对话，不显示右侧日程/待办/最近产出）+ 金融情报
+   ============================================================ */
+html.mobile body { background: #f3f6fd; }
+html.mobile .app { display: block; min-height: 100vh; }
+html.mobile .sidebar { display: none !important; }
+html.mobile .main { min-height: 100vh; }
+html.mobile .app .main::before { left: 0 !important; }
+html.mobile .app .page { max-width: none !important; }
+
+/* 顶栏压缩成一行：页面标题 + 繁體 + 头像 */
+html.mobile .topbar {
+  height: 54px; min-height: 54px; padding: 0 14px; gap: 8px; flex-wrap: nowrap;
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(54px + env(safe-area-inset-top, 0px));
+}
+html.mobile .topbar h1 { font-size: 16px; line-height: 1.2; }
+html.mobile .crumb { display: none; }
+html.mobile .today-chip { display: none; }
+html.mobile .user-chip { padding: 2px; gap: 0; }
+html.mobile .user-chip .col, html.mobile .user-chip .caret { display: none; }
+html.mobile .user-chip .avatar { width: 32px; height: 32px; }
+html.mobile .lang-chip { padding: 4px 9px; font-size: 11px; }
+
+/* 内容区：底部给固定 Tab 栏留位置 */
+html.mobile .page {
+  padding: 10px 12px calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* 底部 Tab 栏 */
+html.mobile .mtabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+  display: flex; height: calc(58px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: rgba(255, 255, 255, .94);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line);
+}
+html.mobile .mtabs[hidden] { display: none; }
+html.mobile .mtabs a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; color: #8b95ad; font-size: 11px; line-height: 1.2; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; user-select: none;
+}
+html.mobile .mtabs a .ico { width: 22px; height: 22px; display: grid; place-items: center; }
+html.mobile .mtabs a .ico svg { width: 22px; height: 22px; display: block; }
+html.mobile .mtabs a.active { color: #5561e0; font-weight: 600; }
+
+/* 工作台：只留 AI 对话，右侧「今日日程 / 待办 / 最近产出」不显示 */
+html.mobile .wb2 { display: block; }
+html.mobile .wb-side { display: none !important; }
+html.mobile .app .wb-chat {
+  position: static; top: auto;
+  height: calc(100vh - 54px - 10px - 72px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - 54px - 10px - 72px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  min-height: 320px;
+  border-radius: 16px; overflow: hidden;
+  background: rgba(255, 255, 255, .88);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 12px 30px -20px rgba(70, 84, 166, .34);
+}
+html.mobile .app .wb-chat-h { padding: 10px 12px; gap: 8px; }
+html.mobile .app .wb-chat-h h2 { font-size: 14px; }
+html.mobile .app .wb-chat-h .sub {
+  font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw;
+}
+html.mobile .app .wb-chat-h .badge { display: none; }
+html.mobile .app .wb-chat-h .btn.sm { padding: 4px 8px; font-size: 11px; }
+html.mobile .app .wb-chat .cx-log { height: auto; flex: 1; min-height: 0; padding: 14px 12px 8px; gap: 14px; }
+html.mobile .cx-bubble { max-width: 86%; font-size: 14px; }
+html.mobile .cx-body { max-width: 100%; font-size: 14px; }
+html.mobile .cx-body .md { font-size: 14px; }
+html.mobile .cx-empty { padding: 8px 2px 12px; }
+html.mobile .cx-empty h3 { font-size: 20px; }
+html.mobile .cx-empty p { font-size: 12.5px; line-height: 1.75; }
+html.mobile .cx-sugs { grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
+html.mobile .composer-wrap { padding: 8px 10px; }
+html.mobile .composer textarea { font-size: 16px; max-height: 120px; }
+html.mobile .composer-foot { display: none; }
+
+/* 金融情报：隐藏桌面 KPI 条，正文更适合手机阅读 */
+html.mobile #page > .stat-row { display: none; }
+html.mobile .card { border-radius: 14px; }
+html.mobile .doc-body { padding: 16px 14px 20px; }
+html.mobile .doc-actions { gap: 6px; }
+html.mobile .md { font-size: 14px; line-height: 1.8; }
+html.mobile .md h1 { font-size: 19px; }
+html.mobile .md h2 { font-size: 15px; margin: 20px 0 8px; }
+html.mobile .md table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+html.mobile .md th, html.mobile .md td { padding: 6px 8px; }
+
+/* 弹窗 / 提示适配手机宽度 */
+html.mobile .modal-backdrop { padding: 12px; }
+html.mobile .modal {
+  width: calc(100vw - 24px) !important; max-width: none !important;
+  max-height: 86vh;
+}
+html.mobile .modal-b { padding: 14px 16px; }
+html.mobile .toast { max-width: calc(100vw - 32px); }
+
+/* 管理员在手机端的提示卡 */
+html.mobile .mobile-guard { margin-top: 12px; }
+
+/* 手机端登录页：防 iOS 聚焦放大、适配刘海安全区 */
+html.mobile .login-field input { font-size: 16px; }
+html.mobile .login-topbar { padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 0; }
+html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28px; }

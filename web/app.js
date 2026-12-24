@@ -13,13 +13,27 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.19';
+const APP_VER = '1.6.0';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const can = (p) => !!S.user && (S.user.perms.includes('*') || S.user.perms.includes(p));
+
+/* ---------------- 手机网页端判定（不是 App，就是手机浏览器访问） ----------------
+   规则：手机端只开放「工作台」与「金融情报」两页；管理员账号不提供手机端。
+   判定与样式共用 html.mobile（由 syncMobileClass 同步），桌面宽屏不受影响。 */
+const MOBILE_MQ = window.matchMedia('(max-width: 768px), (max-height: 500px) and (pointer: coarse)');
+const isMobile = () => MOBILE_MQ.matches;
+const isMobileBlocked = () => isMobile() && !!S.user && S.user.role_code === 'admin';
+const MOBILE_TABS = [
+  { id: 'workbench', label: '工作台', icon: 'chat' },
+  { id: 'intel', label: '金融情报', icon: 'trend', perm: 'intel.read' },
+];
+function syncMobileClass() {
+  document.documentElement.classList.toggle('mobile', isMobile());
+}
 
 /* ---------------- 线性图标（内联 SVG，24 网格、圆头线条，离线零依赖） ---------------- */
 const _svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -479,6 +493,43 @@ function renderNav(active) {
   document.querySelectorAll('[data-go]').forEach((a) => {
     a.onclick = () => { location.hash = a.dataset.go; };
   });
+  renderMobileTabs(active);
+}
+
+function renderMobileTabs(active) {
+  const box = $('#mtabs');
+  if (!box) return;
+  if (!isMobile() || !S.user || isMobileBlocked()) {
+    box.hidden = true; box.innerHTML = '';
+    return;
+  }
+  const items = MOBILE_TABS.filter((it) => !it.perm || can(it.perm));
+  box.hidden = false;
+  box.innerHTML = items.map((it) => `
+    <a class="${it.id === active ? 'active' : ''}" data-mgo="#/${it.id}">
+      <span class="ico">${IC[it.icon] || ''}</span><span>${esc(it.label)}</span>
+    </a>`).join('');
+  box.querySelectorAll('[data-mgo]').forEach((a) => {
+    a.onclick = () => { location.hash = a.dataset.mgo; };
+  });
+}
+
+function renderMobileBlocked() {
+  // 管理员不需要手机端：手机浏览器登录管理员账号时，明确引导改用电脑端
+  setHeader('workbench');
+  const tabs = $('#mtabs');
+  if (tabs) { tabs.hidden = true; tabs.innerHTML = ''; }
+  $('#page').innerHTML = `
+    <section class="card mobile-guard">
+      <div class="doc-body"><div class="empty">
+        <b>管理员账号请使用电脑端</b>
+        手机端仅开放「工作台」与「金融情报」给业务团队使用。<br>
+        管理后台、系统设置等功能请在电脑浏览器中打开本系统。
+        <div style="margin-top:16px"><button class="btn sm ghost" id="mLogout">退出登录</button></div>
+      </div></div>
+    </section>`;
+  const b = $('#mLogout');
+  if (b) b.onclick = logout;
 }
 
 function setHeader(id, crumb = '') {
@@ -494,8 +545,14 @@ function route() {
   const hash = (location.hash || '#/workbench').replace(/^#\//, '');
   if (LEGACY_ROUTES[hash]) { location.hash = '#/' + LEGACY_ROUTES[hash]; return; }
   const [page, arg] = hash.split('/');
-  const page_ = ['workbench', 'proposal', 'kb', 'intel', 'schedule', 'admin', 'system'].includes(page)
+  if (isMobileBlocked()) return renderMobileBlocked();
+  let page_ = ['workbench', 'proposal', 'kb', 'intel', 'schedule', 'admin', 'system'].includes(page)
     ? page : 'workbench';
+  // 手机端只有「工作台」「金融情报」两页，其余地址统一回到工作台
+  if (isMobile() && page_ !== 'workbench' && page_ !== 'intel') {
+    page_ = 'workbench';
+    history.replaceState(null, '', '#/workbench');
+  }
   setHeader(page_);
   const fn = {
     workbench: pageWorkbench,
@@ -2375,7 +2432,7 @@ function openUserCreateModal(roles, onDone) {
       <div class="form-grid">
         <label class="field"><span>姓名 <em class="req">*</em></span><input id="uName" placeholder="真实姓名" autocomplete="off"></label>
         <label class="field"><span>登录账号 <em class="req">*</em></span><input id="uAccount" placeholder="字母开头，如 ChenWei 或 chenwei" autocomplete="off"></label>
-        <label class="field"><span>职务</span><input id="uTitle" placeholder="如：顾问"></label>
+        <label class="field"><span>职务</span><input id="uTitle" placeholder="如：业务经理"></label>
         <label class="field"><span>角色</span><select id="uRole">${roleOptions}</select></label>
         <label class="field full"><span>初始密码（至少 6 位）</span><input id="uPass" value="123456"></label>
       </div>
@@ -2683,6 +2740,7 @@ function wireUserMenu() {
 
 function boot() {
   S.booted = true;
+  syncMobileClass();
   KB_CACHE = null;            // 换账号/重新登录：资料目录缓存作废
   $('#login').hidden = true;
   $('#app').hidden = false;
@@ -2709,6 +2767,10 @@ async function init() {
     S.token = urlToken;
     localStorage.setItem('ws_token', urlToken);
   }
+  syncMobileClass();
+  const onViewportChange = () => { syncMobileClass(); if (S.user) route(); };
+  if (MOBILE_MQ.addEventListener) MOBILE_MQ.addEventListener('change', onViewportChange);
+  else if (MOBILE_MQ.addListener) MOBILE_MQ.addListener(onViewportChange);
   await loadMeta();
   initLang();
   $('#loginBtn').onclick = login;

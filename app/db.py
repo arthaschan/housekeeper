@@ -303,6 +303,16 @@ def _migrate_role_perms(c: sqlite3.Connection) -> None:
         c.commit()
 
 
+def _migrate_role_names(c: sqlite3.Connection) -> None:
+    """内置角色改名迁移：advisor 由「顾问」改名为「业务」（不动管理员自定义的其他角色名）。"""
+    try:
+        cur = c.execute("UPDATE role SET name = '业务' WHERE code = 'advisor' AND name = '顾问'")
+        if cur.rowcount:
+            c.commit()
+    except sqlite3.OperationalError:
+        return
+
+
 #: 检索归一版本：v1 = 文档向量与 token_len 按「繁简统一 + 粤语词书面化」重算
 _ZH_INDEX_VERSION = 1
 
@@ -350,6 +360,7 @@ def init_db(force: bool = False) -> None:
         c.executescript(sql)
         _migrate_calendar_columns(c)
         _migrate_role_perms(c)
+        _migrate_role_names(c)
         _migrate_zh_index(c)
         if not fts_enabled():
             _drop_fts(c)

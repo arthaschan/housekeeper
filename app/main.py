@@ -156,7 +156,7 @@ def meta():
             {"name": "沈砚", "role": "总经理", "account": "shenyan", "password": "123456"},
             {"name": "许清", "role": "秘书", "account": "xuqing", "password": "123456"},
             {"name": "玲玲", "role": "秘书（助理）", "account": "lingling", "password": "123456"},
-            {"name": "周予", "role": "顾问", "account": "zhouyu", "password": "123456"},
+            {"name": "周予", "role": "业务", "account": "zhouyu", "password": "123456"},
             {"name": "顾行", "role": "系统管理员", "account": "admin", "password": "123456"},
         ],
         "demo_questions": [],

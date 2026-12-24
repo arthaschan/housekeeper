@@ -16,7 +16,7 @@ def test_admin_can_create_user_and_new_user_can_login(client, h_admin):
     assert r.status_code == 200, r.text
     u = r.json()
     assert u["account"] == acct and u["name"] == "新同事" and u["status"] == "active"
-    assert u["role_name"] == "顾问"
+    assert u["role_name"] == "业务"
 
     lr = client.post("/api/auth/login", json={"tenant": "yunzhou", "account": acct, "password": "secret123"})
     assert lr.status_code == 200, lr.text
@@ -24,7 +24,7 @@ def test_admin_can_create_user_and_new_user_can_login(client, h_admin):
     assert "kb.read" in lr.json()["user"]["perms"]
 
     items = client.get("/api/admin/users", headers=h_admin).json()["items"]
-    assert any(x["account"] == acct and x["role_name"] == "顾问" for x in items)
+    assert any(x["account"] == acct and x["role_name"] == "业务" for x in items)
 
 
 def test_create_user_validates_inputs(client, h_admin):
