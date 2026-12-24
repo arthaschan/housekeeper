@@ -1372,8 +1372,14 @@ a:hover { color: var(--red); }
   background: rgba(255, 255, 255, .72);
   border-color: #b9c2f8;
 }
-.app .wb-chat .composer-foot { color: #5b6786; font-weight: 500; }
+.app .wb-chat .composer textarea::placeholder {
+  color: #46526f;
+  font-weight: 600;
+  opacity: 1;
+}
+.app .wb-chat .composer-foot { color: #3d4864; font-weight: 600; }
 .app .wb-chat .cx-empty p { color: #5f6b88; }
+.app .wb-chat .cx-sug span { color: #5b6786; }
 .app .wb-side .card-h .sub { color: #6e7996; }
 .app .wb-side .task {
   background: rgba(255, 255, 255, .34);
