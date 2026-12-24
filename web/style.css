@@ -1329,10 +1329,10 @@ a:hover { color: var(--red); }
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=3.1.0') right bottom / min(88vw, 1320px) auto no-repeat;
-  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .16) 24%, rgba(0, 0, 0, .60) 54%, #000 100%);
-  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .16) 24%, rgba(0, 0, 0, .60) 54%, #000 100%);
-  opacity: .86;
+  background: url('workbench-corner.jpg?v=2.0.6') right bottom / min(88vw, 1320px) auto no-repeat;
+  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 42%);
+  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 42%);
+  opacity: .98;
   pointer-events: none;
 }
 .app .sidebar {
@@ -1416,137 +1416,11 @@ a:hover { color: var(--red); }
 .bottom-banner { display: none !important; }
 .app .page { padding-bottom: 28px; }
 
-/* ==================== v3.0 视觉升级：深蓝香港登录 + 厚重蓝紫工作台 ==================== */
-/* 登录页：香港城市深蓝科技底图 + 深色磨砂玻璃卡 */
-.login { background: #06122d; }
-.login-art { background: url('login-bg.jpg?v=3.0.0') center center / cover no-repeat; }
-.login-topbar .brand-mark.lg .logo,
-.login-topbar .logo {
-  filter: brightness(0) invert(1) drop-shadow(0 2px 8px rgba(80, 160, 255, .45));
-}
-.login-topbar .brand-name { color: #fff; text-shadow: 0 1px 10px rgba(0, 20, 60, .4); }
-.login-card {
-  background: linear-gradient(155deg, rgba(24, 58, 122, .60) 0%, rgba(8, 26, 64, .76) 100%);
-  backdrop-filter: blur(22px) saturate(1.35);
-  -webkit-backdrop-filter: blur(22px) saturate(1.35);
-  border: 1px solid rgba(150, 198, 255, .40);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, .12),
-    0 32px 84px -24px rgba(2, 10, 38, .72),
-    inset 0 1px 0 rgba(255, 255, 255, .30),
-    inset 0 -1px 0 rgba(120, 180, 255, .18);
-}
-.login-card::before {
-  background: linear-gradient(160deg, rgba(120, 180, 255, .20) 0%, rgba(120, 180, 255, 0) 48%);
-}
-.login-card-h h2 { color: #fff; }
-.login-card-h p { color: rgba(214, 230, 255, .76); }
-.login-field > span { color: rgba(232, 240, 255, .90); }
-.login-field .input-icon > svg,
-.login-field .eye svg { stroke: rgba(180, 214, 255, .82); }
-.login-field input {
-  border: 1px solid rgba(160, 204, 255, .32);
-  background: rgba(255, 255, 255, .10);
-  color: #fff;
-}
-.login-field input::placeholder { color: rgba(220, 234, 255, .56); }
-.login-field input:focus {
-  border-color: #6cb0ff;
-  background: rgba(255, 255, 255, .16);
-  box-shadow: 0 0 0 3px rgba(76, 150, 255, .22);
-}
-.login-field .eye:hover { background: rgba(255, 255, 255, .10); }
-.login-field .eye.on svg { stroke: #82c0ff; }
-.login-row { color: rgba(220, 234, 255, .82); }
-.remember input { accent-color: #4b9bff; }
-.forgot { color: #82c0ff; }
-.login-submit {
-  background: linear-gradient(90deg, #3d8bff 0%, #1d5fe0 100%);
-  box-shadow: 0 12px 28px -8px rgba(30, 110, 240, .62), inset 0 1px 0 rgba(255, 255, 255, .32);
-}
-.login-submit:hover { box-shadow: 0 16px 34px -8px rgba(30, 110, 240, .76); }
-
-/* 工作台：加重主色与底色，深靛蓝侧栏，与登录页统一品牌色系 */
-.app {
-  --red: #4455d8;
-  --red-2: #3444c0;
-  --red-soft: #e4e9ff;
-  --red-line: #c9d2fb;
-  --ink: #263150;
-  --ink-2: #4d5a7d;
-  --ink-3: #7380a3;
-  --line: #d9e1f5;
-  --line-2: #e7ecfa;
-  --bg: #e8eefb;
-}
-.app .main {
-  background:
-    radial-gradient(900px 460px at 92% 100%, rgba(28, 68, 168, .24), transparent 72%),
-    radial-gradient(1000px 320px at 82% -40px, rgba(68, 85, 216, .20), transparent 70%),
-    var(--bg);
-}
-.app .main::before { filter: saturate(1.08) contrast(1.04); }
-.app .sidebar {
-  background: linear-gradient(180deg, #0f1c3d 0%, #16295a 55%, #1d3576 100%);
-  color: #fff;
-}
-.app .sidebar .brand { border-bottom-color: rgba(255, 255, 255, .10); }
-.app .sidebar .logo { filter: brightness(0) invert(1); }
-.app .sidebar .brand .brand-name { color: #fff; }
-.app .sidebar .brand .brand-sub { color: rgba(205, 222, 255, .65); }
-.app .nav-group { color: rgba(190, 212, 255, .55); }
-.app .nav a { color: rgba(226, 236, 255, .80); }
-.app .nav a:hover { background: rgba(255, 255, 255, .10); color: #fff; }
-.app .nav a.active {
-  background: linear-gradient(90deg, #3b56e0, #3145bb);
-  color: #fff;
-  box-shadow: inset 3px 0 0 #8aa6ff, 0 6px 18px -8px rgba(59, 86, 224, .7);
-}
-.app .nav a .count { background: rgba(255, 255, 255, .16); color: #fff; }
-.app .side-foot { border-top-color: rgba(255, 255, 255, .10); }
-.app .runtime { color: rgba(215, 228, 255, .62); }
-.app .runtime b { color: #fff; }
-.app .linkish { color: rgba(210, 226, 255, .74); }
-.app .linkish:hover { color: #fff; }
-
-/* 顶栏去掉左侧「工作台 / 团队·用户」标题块，底色加重 */
-.app .topbar > div:first-child { display: none; }
-.app .topbar { background: rgba(240, 244, 255, .90); border-bottom-color: #d3dcf2; }
-.app .topbar h1 { color: #263150; }
-
-/* 卡片玻璃边缘加蓝紫高光，主按钮与助手图标提饱和 */
-.app .wb-chat,
-.app .wb-side .card {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, .38),
-    0 0 0 2px rgba(110, 134, 236, .14),
-    0 20px 54px -22px rgba(56, 72, 176, .36),
-    inset 0 1px 0 rgba(255, 255, 255, .95),
-    inset 0 -1px 0 rgba(255, 255, 255, .42);
-}
-.app .btn.primary { background: linear-gradient(90deg, #4c63e8, #3346c8); border-color: transparent; }
-.app .asst-av { background: linear-gradient(135deg, #5b6df0, #3d4fd6); }
-.app .wb-chat-h h2 { font-size: 0; }
-.app .wb-chat-h h2::after { content: "Zeto AI 助手"; font-size: 16px; font-weight: 700; color: #263150; }
-
-/* 输入框色块加重，发送按钮加重 */
-.app .wb-chat .composer {
-  background: linear-gradient(90deg, #d6e0ff, #e3eaff);
-  border-color: #a9baf7;
-  box-shadow: 0 4px 16px -8px rgba(68, 85, 216, .34);
-}
-.app .wb-chat .composer:focus-within {
-  border-color: #4455d8;
-  box-shadow: 0 0 0 3px rgba(68, 85, 216, .18);
-}
-.app .wb-chat .composer textarea::placeholder { color: #3f4d70; }
-.app .wb-chat .composer .send { background: linear-gradient(135deg, #4c63e8, #3346c8); }
-
 /* ============================================================
    手机网页端（html.mobile 由 app.js 按手机视口切换）
    仅开放：工作台（纯对话，不显示右侧日程/待办/最近产出）+ 金融情报
    ============================================================ */
-html.mobile body { background: #e8eefb; }
+html.mobile body { background: #f3f6fd; }
 html.mobile .app { display: block; min-height: 100vh; }
 html.mobile .sidebar { display: none !important; }
 html.mobile .main { min-height: 100vh; }
@@ -1651,24 +1525,3 @@ html.mobile .mobile-guard { margin-top: 12px; }
 html.mobile .login-field input { font-size: 16px; }
 html.mobile .login-topbar { padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 0; }
 html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28px; }
-html.mobile .app .wb-chat-h h2::after { font-size: 14px; }
-
-/* ==================== v3.1 科技肌理底纹：保底卡片可读性 ==================== */
-.app .main::before {
-  background-size: min(80vw, 1200px) auto;
-  -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .12) 16%, #000 44%),
-    linear-gradient(0deg, #000 0%, rgba(0, 0, 0, .72) 30%, transparent 68%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .12) 16%, #000 44%),
-    linear-gradient(0deg, #000 0%, rgba(0, 0, 0, .72) 30%, transparent 68%);
-  mask-composite: intersect;
-  opacity: .88;
-}
-.app .wb-chat,
-.app .wb-side .card { background: rgba(255, 255, 255, .50); }
-.app .wb-chat .cx-sug,
-.app .wb-side .task { background: rgba(255, 255, 255, .42); }
-.app .wb-side .tiny.muted { color: #4d5a7d; }
-.app .wb-side .card-h .sub { color: #5b6786; }
