@@ -1049,7 +1049,7 @@ a:hover { color: var(--red); }
 .bottom-banner {
   position: relative; margin: 4px 28px 28px; min-height: 176px;
   border-radius: 18px; overflow: hidden;
-  background: url('bottom-banner.jpg?v=1.6.0') center 48% / cover no-repeat;
+  background: none;
   box-shadow: 0 16px 40px -22px rgba(78, 92, 168, .42);
 }
 .bottom-banner::before {
@@ -1324,15 +1324,15 @@ a:hover { color: var(--red); }
 /* 问答排队提示（等待超过 6 秒出现） */
 .cx-wait { display: block; font-size: 12px; opacity: .65; margin-top: 6px; }
 
-/* 工作台底纹：底部图.jpg 在主内容区自上而下渐显，侧栏留白不铺底图 */
+/* 工作台底纹：新城市丝带图置于主内容区右下角，原始底纹已移除 */
 .app .main { position: relative; isolation: isolate; }
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('bottom-banner.jpg?v=1.9.1') center bottom / cover no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .12) 26%, rgba(0, 0, 0, .55) 58%, #000 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .12) 26%, rgba(0, 0, 0, .55) 58%, #000 100%);
-  opacity: .78;
+  background: url('workbench-corner.jpg?v=2.0.0') right bottom / min(78vw, 1180px) auto no-repeat;
+  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .35) 20%, #000 46%);
+  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .35) 20%, #000 46%);
+  opacity: .96;
   pointer-events: none;
 }
 .app .sidebar {
