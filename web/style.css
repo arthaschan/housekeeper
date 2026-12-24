@@ -1323,3 +1323,12 @@ a:hover { color: var(--red); }
 
 /* 问答排队提示（等待超过 6 秒出现） */
 .cx-wait { display: block; font-size: 12px; opacity: .65; margin-top: 6px; }
+
+/* 工作台底纹：底部图.jpg 全幅淡铺于主内容区 */
+.app .main { position: relative; isolation: isolate; }
+.app .main::before {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  background: url('bottom-banner.jpg?v=1.8.0') center center / cover no-repeat;
+  opacity: .18;
+  pointer-events: none;
+}
