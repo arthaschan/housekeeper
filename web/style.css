@@ -1329,27 +1329,28 @@ a:hover { color: var(--red); }
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=2.0.0') right bottom / min(78vw, 1180px) auto no-repeat;
-  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .35) 20%, #000 46%);
-  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .35) 20%, #000 46%);
-  opacity: .96;
+  background: url('workbench-corner.jpg?v=2.0.6') right bottom / min(88vw, 1320px) auto no-repeat;
+  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 42%);
+  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 42%);
+  opacity: .98;
   pointer-events: none;
 }
 .app .sidebar {
   background: linear-gradient(180deg, #fbfcff, #f3f6ff);
 }
 
-/* 四个对话框统一磨砂玻璃底色，内部不再出现色差分区 */
+/* 四个对话框统一加强磨砂玻璃：更通透、更强模糊与高光边，内部不再出现色差分区 */
 .app .wb-chat,
 .app .wb-side .card {
-  background: rgba(255, 255, 255, .42);
-  backdrop-filter: blur(22px) saturate(1.12);
-  -webkit-backdrop-filter: blur(22px) saturate(1.12);
-  border: 1px solid rgba(255, 255, 255, .82);
+  background: rgba(255, 255, 255, .32);
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, .88);
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, .28),
-    0 16px 44px -22px rgba(70, 84, 166, .3),
-    inset 0 1px 0 rgba(255, 255, 255, .9);
+    0 0 0 1px rgba(255, 255, 255, .38),
+    0 20px 54px -22px rgba(70, 84, 166, .34),
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 0 -1px 0 rgba(255, 255, 255, .42);
 }
 .app .wb-chat-h,
 .app .wb-side .card-h {
@@ -1365,24 +1366,34 @@ a:hover { color: var(--red); }
   border-color: rgba(255, 255, 255, .8);
 }
 .app .wb-chat .cx-sug {
-  background: rgba(255, 255, 255, .34);
+  background: rgba(255, 255, 255, .26);
   border-color: rgba(255, 255, 255, .62);
 }
 .app .wb-chat .cx-sug:hover {
   background: rgba(255, 255, 255, .72);
   border-color: #b9c2f8;
 }
+/* 输入框用浅蓝紫色块突出，文字保持常规字重 */
+.app .wb-chat .composer {
+  background: linear-gradient(90deg, #e7ecff, #eef2ff);
+  border-color: #c6cffa;
+  box-shadow: 0 4px 14px -8px rgba(86, 97, 224, .28);
+}
+.app .wb-chat .composer:focus-within {
+  border-color: #616ce8;
+  box-shadow: 0 0 0 3px rgba(97, 108, 232, .16);
+}
 .app .wb-chat .composer textarea::placeholder {
   color: #46526f;
-  font-weight: 600;
+  font-weight: 400;
   opacity: 1;
 }
-.app .wb-chat .composer-foot { color: #3d4864; font-weight: 600; }
+.app .wb-chat .composer-foot { color: #55617e; font-weight: 400; }
 .app .wb-chat .cx-empty p { color: #5f6b88; }
 .app .wb-chat .cx-sug span { color: #5b6786; }
 .app .wb-side .card-h .sub { color: #6e7996; }
 .app .wb-side .task {
-  background: rgba(255, 255, 255, .34);
+  background: rgba(255, 255, 255, .26);
   border-color: rgba(255, 255, 255, .62);
 }
 .app .wb-side .wb-out-link { color: #3c4770; }
