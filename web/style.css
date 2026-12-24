@@ -1332,3 +1332,7 @@ a:hover { color: var(--red); }
   opacity: .18;
   pointer-events: none;
 }
+
+/* 已移除独立底部横幅，仅保留工作台底纹 */
+.bottom-banner { display: none !important; }
+.app .page { padding-bottom: 28px; }
