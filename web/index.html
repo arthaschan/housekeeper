@@ -6,8 +6,8 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zeto工作智能体</title>
-<link rel="stylesheet" href="style.css?v=1.7.0">
-<link rel="icon" type="image/png" href="logo.png?v=1.7.0">
+<link rel="stylesheet" href="style.css?v=1.7.1">
+<link rel="icon" type="image/png" href="logo.png?v=1.7.1">
 <meta name="theme-color" content="#e6f2ff">
 </head>
 <body>
@@ -16,7 +16,7 @@
   <div class="login-art" aria-hidden="true"></div>
   <div class="login-topbar">
     <div class="brand-mark lg">
-      <img class="logo" src="logo.png?v=1.7.0" alt="Zeto">
+      <img class="logo" src="logo.png?v=1.7.1" alt="Zeto">
       <div>
         <div class="brand-name">Zeto工作智能体</div>
       </div>
@@ -62,13 +62,6 @@
       </div>
 
       <button class="btn primary block login-submit" id="loginBtn">登 录</button>
-      <div class="divider"><span>或</span></div>
-      <button type="button" class="btn secondary block demo-toggle" id="demoToggle">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.6-3 8.2-7 9-4-.8-7-4.4-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
-        <span>演示身份快捷进入</span>
-      </button>
-      <div class="demo-list" id="demoList" hidden></div>
-      <p class="muted tiny login-tip">未配置模型密钥时，问答与方案走本地引擎：只摘录原文、只填空位，不编造内容。</p>
     </div>
   </div>
 </div>
@@ -77,7 +70,7 @@
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark">
-        <img class="logo" src="logo.png?v=1.7.0" alt="Zeto">
+        <img class="logo" src="logo.png?v=1.7.1" alt="Zeto">
         <div>
           <div class="brand-name">Zeto工作智能体</div>
         </div>
@@ -131,7 +124,7 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zhconv.js?v=1.5.1"></script>
-<script src="app.js?v=1.7.0"></script>
+<script src="app.js?v=1.7.1"></script>
 <script>
 (function () {
   var eye = document.getElementById('eyeBtn');
@@ -140,14 +133,6 @@
     var show = pw.type === 'password';
     pw.type = show ? 'text' : 'password';
     eye.classList.toggle('on', show);
-  });
-  var dt = document.getElementById('demoToggle');
-  var dl = document.getElementById('demoList');
-  if (dt && dl) dt.addEventListener('click', function () {
-    dl.hidden = !dl.hidden;
-    dt.classList.toggle('open', !dl.hidden);
-    var label = dt.querySelector('span');
-    if (label) label.textContent = dl.hidden ? '演示身份快捷进入' : '收起演示身份（密码均为 123456）';
   });
   var fg = document.getElementById('forgotBtn');
   if (fg) fg.addEventListener('click', function () {

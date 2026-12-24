@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.18';
+const APP_VER = '1.5.19';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -357,17 +357,6 @@ async function loadMeta() {
   try {
     S.meta = await api('/api/meta');
     S.runtime = S.meta.runtime || {};
-    $('#demoList').innerHTML = (S.meta.demo_accounts || []).map((a) => `
-      <button class="demo" data-account="${esc(a.account)}">
-        <b>${esc(a.name)} · ${esc(a.role)}</b><span>${esc(a.account)}</span>
-      </button>`).join('');
-    document.querySelectorAll('.demo').forEach((b) => {
-      b.onclick = () => {
-        $('#account').value = b.dataset.account;
-        $('#password').value = '123456';
-        login();
-      };
-    });
   } catch (e) { /* 元信息失败不阻塞登录 */ }
 }
 

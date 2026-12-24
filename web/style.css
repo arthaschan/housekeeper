@@ -977,31 +977,6 @@ a:hover { color: var(--red); }
 .login-submit:hover::after { left: 120%; }
 .login-submit:hover { filter: brightness(1.04); box-shadow: 0 16px 30px -8px rgba(23, 107, 232, .68); }
 .login-submit:active { transform: translateY(1px); }
-.login .divider { margin: 18px 0 14px; color: #7f96b1; font-size: 12px; }
-.login .divider::before, .login .divider::after { background: rgba(255, 255, 255, .65); }
-.demo-toggle {
-  height: 44px; border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, .85);
-  background: rgba(255, 255, 255, .46);
-  color: #2b6fc4; font-size: 13px; font-weight: 500;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  transition: background .15s, border-color .15s;
-}
-.demo-toggle svg { width: 16px; height: 16px; fill: none; stroke: #3b8ce8; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.demo-toggle:hover, .demo-toggle.open { background: rgba(255, 255, 255, .72); border-color: #b7d8fa; }
-.login .demo-list {
-  margin-top: 10px; padding: 10px;
-  border-radius: 12px; background: rgba(255, 255, 255, .62);
-  border: 1px solid rgba(255, 255, 255, .85);
-}
-.login .demo {
-  border-radius: 9px; padding: 7px 9px; background: #fff;
-  border-color: #dceafb;
-}
-.login .demo:hover { border-color: #7ab3f5; background: #f2f8ff; }
-.login .demo b { font-size: 12px; color: #1e3552; }
-.login .demo span { color: #8498b0; }
-.login-tip { margin-top: 14px; text-align: center; color: #96a8be; }
 /* ---------------- 内部工作台：浅蓝紫卡片风配色（图片/布局不变） ---------------- */
 .app {
   --red: #616ce8;
