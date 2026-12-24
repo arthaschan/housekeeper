@@ -69,6 +69,13 @@ LOCAL_ONLY = _flag("LOCAL_ONLY", False)
 #: 关掉每日定时出稿。测试里必须关：后台线程会往测试库写数据，污染断言。
 NO_SCHEDULER = _flag("NO_SCHEDULER", False)
 
+#: 问答并发保护（每个 worker 进程内独立计数；全站总并发 ≈ worker 数 × QA_MAX_CONCURRENT）。
+#: 问答同步调用大模型要 3–6 秒，单放在专用线程池里跑，排队不占默认线程池，
+#: 避免「同时提问的人一多，所有接口一起排队」。
+QA_MAX_CONCURRENT = int(_env("QA_MAX_CONCURRENT", "6") or 6)
+QA_QUEUE_MAX = int(_env("QA_QUEUE_MAX", "40") or 40)
+QA_QUEUE_TIMEOUT = float(_env("QA_QUEUE_TIMEOUT", "30") or 30)
+
 EMBEDDING_DIM = int(_env("EMBEDDING_DIM", "512"))
 
 

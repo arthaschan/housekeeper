@@ -10,6 +10,7 @@ from app import config
 from app.core.security import User
 from app.db import q, q1, scalar, today
 from app.modules import intel, kb, proposal, schedule
+from app.qa_gate import run_qa
 from app.rag.answer import answer
 from app.rag.zh import detect_locale, localize, normalize_for_match
 from app.routers.deps import client_ip, current_user
@@ -77,7 +78,7 @@ class ChatIn(BaseModel):
 
 
 @router.post("/chat")
-def chat(body: ChatIn, request: Request, user: User = Depends(current_user)):
+async def chat(body: ChatIn, request: Request, user: User = Depends(current_user)):
     qtext = (body.question or "").strip()
     want_hant = (body.locale or "").strip().lower() in ("zh-hant", "zh-hant-tw", "zh-tw")
     if not qtext:
@@ -94,8 +95,9 @@ def chat(body: ChatIn, request: Request, user: User = Depends(current_user)):
         return _intel_reply(user, locale)
     if mode == "schedule":
         return _schedule_reply(user, locale)
-    res = answer(user, qtext, kinds=["training"], ip=client_ip(request), source="workbench.chat",
-                 locale=locale)
+    # 走问答闸门：专用线程池执行 + 限流排队，人再多也不占满普通接口的线程池
+    res = await run_qa(answer, user, qtext, kinds=["training"], ip=client_ip(request),
+                       source="workbench.chat", locale=locale)
     res["mode"] = "kb"
     if res.get("refused"):
         hint = "可以换个问法，或到「培训知识库」看看已导入的讲义目录。"

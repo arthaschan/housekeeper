@@ -56,6 +56,15 @@ def _uptime_text(seconds: float) -> str:
     return f"{m} 分钟"
 
 
+def _qa_gate_stats() -> dict:
+    try:
+        from app.qa_gate import get_gate
+
+        return get_gate().stats()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 @router.get("/info")
 def info(user: User = Depends(current_user)):
     require(user, "admin.all")
@@ -68,8 +77,7 @@ def info(user: User = Depends(current_user)):
             continue
 
     default = registry.default_row()
-    thread = getattr(scheduler, "_thread", None)
-    running = bool(thread and thread.is_alive())
+    running = scheduler.is_running()
     hour, minute = scheduler.DAILY_AT
     today = datetime.now().date().isoformat()
     brief = q1(
@@ -101,5 +109,6 @@ def info(user: User = Depends(current_user)):
             "today_brief": (brief or {}).get("status") or "",
             "today_brief_at": (brief or {}).get("created_at") or "",
         },
+        "qa_gate": _qa_gate_stats(),
         "uptime": _uptime_text(time.time() - _STARTED_AT),
     }

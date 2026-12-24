@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.17';
+const APP_VER = '1.5.18';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -762,6 +762,13 @@ function bindChat(form, input, log, store = null, opts = {}) {
     log.scrollTop = log.scrollHeight;
     const send = form.querySelector('button[type="submit"]');
     if (send) send.disabled = true;
+    // 等待超过 6 秒还没回：提示可能正在排队（问答并发保护下会有短暂排队）
+    const waitTip = setTimeout(() => {
+      const typing = holder.querySelector('.cx-body .cx-typing');
+      if (typing && !holder.querySelector('.cx-wait')) {
+        typing.insertAdjacentHTML('afterend', '<span class="cx-wait">当前提问较多，正在排队，请稍候…</span>');
+      }
+    }, 6000);
     try {
       const body = { question: q, locale: UI_LANG === 'zh-Hant' ? 'zh-hant' : 'zh-hans' };
       if (opts.mode) body.mode = opts.mode();
@@ -774,6 +781,7 @@ function bindChat(form, input, log, store = null, opts = {}) {
     } catch (e) {
       holder.innerHTML = `<div class="asst-av">云</div><div class="cx-body"><span class="cx-err">${esc(e.message)}</span></div>`;
     }
+    clearTimeout(waitTip);
     if (send) send.disabled = false;
     busy = false;
     log.scrollTop = log.scrollHeight;

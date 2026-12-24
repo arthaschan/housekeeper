@@ -844,3 +844,6 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
   .card-h { flex-wrap: wrap; }
   .card-b { overflow-x: auto; }
 }
+
+/* 问答排队提示（等待超过 6 秒出现） */
+.cx-wait { display: block; font-size: 12px; opacity: .65; margin-top: 6px; }

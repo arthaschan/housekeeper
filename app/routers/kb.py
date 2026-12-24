@@ -12,6 +12,7 @@ from app.core.security import User, require, require_admin
 from app.db import q1
 from app.modules import kb as mod
 from app.modules import pdf_link
+from app.qa_gate import run_qa
 from app.rag.answer import answer
 from app.routers.deps import client_ip, current_user
 
@@ -30,9 +31,10 @@ class TextIn(BaseModel):
 
 
 @router.post("/ask")
-def ask(body: AskIn, request: Request, user: User = Depends(current_user)):
+async def ask(body: AskIn, request: Request, user: User = Depends(current_user)):
     require(user, "kb.read")
-    return answer(user, body.question, kinds=["training"], ip=client_ip(request), source="kb.ask")
+    return await run_qa(answer, user, body.question, kinds=["training"],
+                        ip=client_ip(request), source="kb.ask")
 
 
 @router.get("/docs")

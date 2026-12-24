@@ -5,7 +5,8 @@
 """
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import os
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -26,32 +27,58 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 STATIC_BYTES = webstatic.load(WEB_DIR)
 
 
+@contextmanager
+def _boot_lock():
+    """多 worker 启动串行化：建表/种子/补账号/同步模型同一时刻只允许一个 worker 做，
+    其余 worker 等它完成后直接看到已有数据。锁文件在 DATA_DIR 下（正式库与演示库各自独立）。"""
+    lock_path = config.DATA_DIR / "boot.lock"
+    try:
+        import fcntl
+    except ImportError:          # 非 POSIX 平台不抢锁
+        yield
+        return
+    fh = open(lock_path, "a+")
+    try:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        except OSError:
+            pass
+        yield
+    finally:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        fh.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
-    if not is_seeded():
-        from app.seed import seed_all
+    with _boot_lock():
+        init_db()
+        if not is_seeded():
+            from app.seed import seed_all
 
-        print("[boot] 首次启动，写入数据与素材索引…")
-        info = seed_all()
-        print(f"[boot] 完成：{info}")
-    else:
-        registry.seed_models()
+            print("[boot] 首次启动，写入数据与素材索引…")
+            info = seed_all()
+            print(f"[boot] 完成：{info}")
+        else:
+            registry.seed_models()
 
-    # 已有数据库补齐后来新增的内置账号（例如助理账号 lingling），幂等。
-    from app.seed import ensure_builtin_accounts
-    new_accounts = ensure_builtin_accounts()
-    if new_accounts:
-        print(f"[boot] 已补齐内置账号：{', '.join(new_accounts)}")
+        # 已有数据库补齐后来新增的内置账号（例如助理账号 lingling），幂等。
+        from app.seed import ensure_builtin_accounts
+        new_accounts = ensure_builtin_accounts()
+        if new_accounts:
+            print(f"[boot] 已补齐内置账号：{', '.join(new_accounts)}")
 
-    # 代码里新增的型号（比如后来的 Gemini）在已有数据库上也要出现，
-    # 否则升级后界面上看不到新供应商，只能被告知「重装一遍」。
-    added = registry.sync_models()
-    if added:
-        print(f"[boot] 模型清单已同步，新增：{', '.join(added)}")
+        # 代码里新增的型号（比如后来的 Gemini）在已有数据库上也要出现，
+        # 否则升级后界面上看不到新供应商，只能被告知「重装一遍」。
+        added = registry.sync_models()
+        if added:
+            print(f"[boot] 模型清单已同步，新增：{', '.join(added)}")
 
     rt = config.runtime_profile()
-    print(f"[boot] 运行模式：大模型={rt['llm']}（{rt.get('llm_name') or '未配置'}） 文档={rt['docs']}")
+    print(f"[boot] worker pid={os.getpid()} 运行模式：大模型={rt['llm']}（{rt.get('llm_name') or '未配置'}） 文档={rt['docs']}")
     print(f"[boot] 静态资源已驻内存：{STATIC_BYTES} 字节（{len(webstatic._CACHE)} 个文件）")
     from app.llm import gateway
     print(f"[boot] 模型网关：{gateway.warmup()}")
@@ -82,6 +109,19 @@ app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 app.add_exception_handler(PermissionDenied, permission_error_handler)
 app.add_exception_handler(ValueError, domain_error_handler)
 app.add_exception_handler(PermissionError, domain_error_handler)
+
+
+async def _qa_busy_handler(request, exc):
+    """问答排队已满/超时：HTTP 429 + 中文提示（前端直接把 detail 显示在对话气泡里）。"""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(status_code=429, content={"detail": str(exc), "busy": True},
+                        headers={"Retry-After": "5"})
+
+
+from app.qa_gate import QaBusy  # noqa: E402
+
+app.add_exception_handler(QaBusy, _qa_busy_handler)
 
 for r in (
     auth.router,

@@ -11,10 +11,12 @@
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 from datetime import datetime, timedelta
 
+from app import config
 from app.core.security import User, load_user
 from app.db import q1
 
@@ -23,6 +25,11 @@ DAILY_AT = (8, 30)
 
 _stop = threading.Event()
 _thread: threading.Thread | None = None
+
+#: 多 worker 部署下的单实例保护：多个 uvicorn worker 各自启动 lifespan，
+#: 谁抢到 DATA_DIR/scheduler.lock 的文件锁（flock，非阻塞）谁负责定时出稿，
+#: 其他 worker 跳过。leader 进程挂了，uvicorn 重启的新 worker 会自动接手。
+_lock_fh = None  # type: ignore[var-annotated]
 
 
 def _editor() -> User | None:
@@ -81,9 +88,79 @@ def _loop() -> None:
             print(f"[schedule] 定时出稿失败：{type(e).__name__}: {e}")
 
 
+def _lock_path():
+    return config.DATA_DIR / "scheduler.lock"
+
+
+def _acquire_leader() -> bool:
+    """尝试成为定时任务 leader；已有其他进程持锁则返回 False。"""
+    global _lock_fh
+    if _lock_fh is not None:
+        return True
+    try:
+        import fcntl
+    except ImportError:      # 非 POSIX 平台（如 Windows 本地开发）不抢锁
+        return True
+    try:
+        fh = open(_lock_path(), "a+")
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, OSError):
+            fh.close()
+            return False
+        fh.seek(0)
+        fh.truncate()
+        fh.write(str(os.getpid()))
+        fh.flush()
+        _lock_fh = fh
+        return True
+    except OSError:
+        # 锁文件不可写等异常：退回「本进程负责」，别让定时任务无声消失
+        return True
+
+
+def _release_leader() -> None:
+    global _lock_fh
+    fh, _lock_fh = _lock_fh, None
+    if fh is None:
+        return
+    try:
+        import fcntl
+
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        fh.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def is_running() -> bool:
+    """当前进程是否是定时任务 leader（跨 worker 查询也准确）。"""
+    if _thread and _thread.is_alive():
+        return True
+    # 本 worker 不是 leader 时，看看锁是否被别的 worker 持有
+    try:
+        import fcntl
+
+        with open(_lock_path(), "a+") as f:
+            try:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except (BlockingIOError, OSError):
+                return True
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def start() -> None:
     global _thread
     if _thread and _thread.is_alive():
+        return
+    if not _acquire_leader():
+        print("[schedule] 定时任务已由其他 worker 接管，本进程跳过（多 worker 单实例）")
         return
     _stop.clear()
     _thread = threading.Thread(target=_loop, name="intel-daily", daemon=True)
@@ -92,3 +169,7 @@ def start() -> None:
 
 def stop() -> None:
     _stop.set()
+    t = _thread
+    if t and t.is_alive():
+        t.join(timeout=2.0)
+    _release_leader()
