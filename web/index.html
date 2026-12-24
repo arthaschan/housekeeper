@@ -2,42 +2,73 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zeto工作智能体</title>
-<link rel="stylesheet" href="style.css?v=1.5.13">
-<link rel="icon" type="image/png" href="logo.png?v=1.5.10">
-<meta name="theme-color" content="#232B33">
+<link rel="stylesheet" href="style.css?v=1.7.0">
+<link rel="icon" type="image/png" href="logo.png?v=1.7.0">
+<meta name="theme-color" content="#e6f2ff">
 </head>
 <body>
 
 <div id="login" class="login" hidden>
-  <div class="login-panel">
-    <div class="login-left">
-      <div class="brand-mark lg">
-        <img class="logo" src="logo.png?v=1.5.10" alt="Zeto">
-        <div>
-          <div class="brand-name">Zeto工作智能体</div>
-          <div class="brand-sub">Zeto · 保险团队智能工作台</div>
-        </div>
+  <div class="login-art" aria-hidden="true"></div>
+  <div class="login-topbar">
+    <div class="brand-mark lg">
+      <img class="logo" src="logo.png?v=1.7.0" alt="Zeto">
+      <div>
+        <div class="brand-name">Zeto工作智能体</div>
       </div>
-      <h2>把团队的<span>经验</span><br>变成可复用的<span>产出</span></h2>
-      <p class="login-desc">培训知识库 · 保险方案制作 · 金融情报 · 日程任务<br>一套权限，两种视角：管理员看全局，顾问看自己的。</p>
-      <ul class="login-points">
-        <li><b>问答有依据</b><span>每个结论都带讲义页码，找不到就拒答</span></li>
-        <li><b>方案可追溯</b><span>先找相似案例，再生成草稿，人工复核后使用</span></li>
-        <li><b>日程有边界</b><span>只有秘书与领导能代排与发布，其余人只看自己的</span></li>
-      </ul>
     </div>
-    <div class="login-form">
-      <h3>登录</h3>
-      <p class="muted small">使用团队账号登录，或点下方任一身份直接进入</p>
-      <label class="field"><span>团队代码</span><input id="tenant" value="yunzhou"></label>
-      <label class="field"><span>账号</span><input id="account" value="shenyan" autocomplete="username"></label>
-      <label class="field"><span>密码</span><input id="password" type="password" value="123456" autocomplete="current-password"></label>
-      <button class="btn primary block" id="loginBtn">进入工作站</button>
-      <div class="divider"><span>演示身份 · 密码均为 123456</span></div>
-      <div class="demo-list" id="demoList"></div>
-      <p class="muted tiny" style="margin-top:14px">未配置模型密钥时，问答与方案走本地引擎：只摘录原文、只填空位，不编造内容。</p>
+  </div>
+  <div class="login-stage">
+    <div class="login-card">
+      <div class="login-card-h">
+        <h2>欢迎登录</h2>
+        <p>请使用您的账号登录系统</p>
+      </div>
+
+      <label class="field login-field">
+        <span>团队代码</span>
+        <div class="input-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V7l9-4 9 4v14M9 21v-7h6v7M7 10h.01M17 10h.01"/></svg>
+          <input id="tenant" value="yunzhou" autocomplete="organization" placeholder="请输入团队代码">
+        </div>
+      </label>
+
+      <label class="field login-field">
+        <span>账号</span>
+        <div class="input-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+          <input id="account" value="shenyan" autocomplete="username" placeholder="用户名 / 邮箱">
+        </div>
+      </label>
+
+      <label class="field login-field">
+        <span>密码</span>
+        <div class="input-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <input id="password" type="password" value="123456" autocomplete="current-password" placeholder="请输入密码">
+          <button type="button" class="eye" id="eyeBtn" aria-label="显示或隐藏密码" title="显示 / 隐藏密码">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M3 3l18 18"/></svg>
+          </button>
+        </div>
+      </label>
+
+      <div class="login-row">
+        <label class="remember"><input type="checkbox" id="rememberMe" checked><span>记住我</span></label>
+        <button type="button" class="forgot" id="forgotBtn">忘记密码？</button>
+      </div>
+
+      <button class="btn primary block login-submit" id="loginBtn">登 录</button>
+      <div class="divider"><span>或</span></div>
+      <button type="button" class="btn secondary block demo-toggle" id="demoToggle">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.6-3 8.2-7 9-4-.8-7-4.4-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>演示身份快捷进入</span>
+      </button>
+      <div class="demo-list" id="demoList" hidden></div>
+      <p class="muted tiny login-tip">未配置模型密钥时，问答与方案走本地引擎：只摘录原文、只填空位，不编造内容。</p>
     </div>
   </div>
 </div>
@@ -46,10 +77,9 @@
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark">
-        <img class="logo" src="logo.png?v=1.5.10" alt="Zeto">
+        <img class="logo" src="logo.png?v=1.7.0" alt="Zeto">
         <div>
           <div class="brand-name">Zeto工作智能体</div>
-          <div class="brand-sub">保险团队 · 智能工作台</div>
         </div>
       </div>
     </div>
@@ -86,6 +116,12 @@
       </div>
     </header>
     <main class="page" id="page"></main>
+    <section class="bottom-banner" id="bottomBanner" aria-label="Zeto 品牌视觉">
+      <div class="bottom-banner-inner">
+        <div class="bb-title">把团队的经验，变成可复用的产出</div>
+        <div class="bb-sub">培训知识库 · 保险方案制作 · 金融情报 · 日程任务</div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -95,6 +131,35 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="zhconv.js?v=1.5.1"></script>
-<script src="app.js?v=1.5.13"></script>
+<script src="app.js?v=1.7.0"></script>
+<script>
+(function () {
+  var eye = document.getElementById('eyeBtn');
+  var pw = document.getElementById('password');
+  if (eye && pw) eye.addEventListener('click', function () {
+    var show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    eye.classList.toggle('on', show);
+  });
+  var dt = document.getElementById('demoToggle');
+  var dl = document.getElementById('demoList');
+  if (dt && dl) dt.addEventListener('click', function () {
+    dl.hidden = !dl.hidden;
+    dt.classList.toggle('open', !dl.hidden);
+    var label = dt.querySelector('span');
+    if (label) label.textContent = dl.hidden ? '演示身份快捷进入' : '收起演示身份（密码均为 123456）';
+  });
+  var fg = document.getElementById('forgotBtn');
+  if (fg) fg.addEventListener('click', function () {
+    if (typeof toast === 'function') toast('忘记密码请联系系统管理员在「系统设置 → 用户管理」中重置。');
+  });
+  ['tenant', 'account', 'password'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') document.getElementById('loginBtn').click();
+    });
+  });
+})();
+</script>
 </body>
 </html>
