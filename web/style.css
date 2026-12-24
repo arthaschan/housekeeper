@@ -1324,13 +1324,51 @@ a:hover { color: var(--red); }
 /* 问答排队提示（等待超过 6 秒出现） */
 .cx-wait { display: block; font-size: 12px; opacity: .65; margin-top: 6px; }
 
-/* 工作台底纹：底部图.jpg 全幅淡铺于主内容区 */
+/* 工作台底纹：底部图.jpg 仅在主内容区底部渐显，侧栏留白不铺底图 */
 .app .main { position: relative; isolation: isolate; }
 .app .main::before {
-  content: ""; position: fixed; inset: 0; z-index: -1;
-  background: url('bottom-banner.jpg?v=1.8.0') center center / cover no-repeat;
-  opacity: .18;
+  content: ""; position: fixed; left: 232px; right: 0; bottom: 0;
+  height: min(460px, 56vh); z-index: -1;
+  background: url('bottom-banner.jpg?v=1.9.0') center bottom / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .22) 28%, rgba(0, 0, 0, .78) 66%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .22) 28%, rgba(0, 0, 0, .78) 66%, #000 100%);
+  opacity: .74;
   pointer-events: none;
+}
+.app .sidebar {
+  background: linear-gradient(180deg, #fbfcff, #f3f6ff);
+}
+
+/* AI 助手对话框：半透明磨砂玻璃效果 */
+.app .wb-chat {
+  background: rgba(255, 255, 255, .48);
+  backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, .76);
+  box-shadow: 0 14px 42px -22px rgba(70, 84, 166, .36), inset 0 1px 0 rgba(255, 255, 255, .72);
+}
+.app .wb-chat-h {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .44), rgba(255, 255, 255, 0));
+  border-bottom-color: rgba(255, 255, 255, .62);
+}
+.app .wb-chat .composer-wrap {
+  background: rgba(255, 255, 255, .32);
+  border-top-color: rgba(255, 255, 255, .62);
+}
+.app .wb-chat .composer {
+  background: rgba(255, 255, 255, .72);
+  border-color: rgba(255, 255, 255, .85);
+}
+.app .wb-chat .cx-sug {
+  background: rgba(255, 255, 255, .66);
+  border-color: rgba(255, 255, 255, .78);
+}
+.app .wb-chat .cx-sug:hover {
+  background: rgba(255, 255, 255, .88);
+  border-color: #b9c2f8;
+}
+@media (max-width: 720px) {
+  .app .main::before { left: 0; }
 }
 
 /* 已移除独立底部横幅，仅保留工作台底纹 */
