@@ -40,8 +40,8 @@ def list_users(tenant_id: str) -> list[dict]:
     )
 
 
-#: 登录账号规则：字母开头，2–30 位，小写字母 / 数字 / 点 / 下划线 / 短横线
-_ACCOUNT_RE = re.compile(r"^[a-z][a-z0-9._-]{1,29}$")
+#: 登录账号规则：字母开头，2–30 位，大小写字母 / 数字 / 点 / 下划线 / 短横线（保留输入的大小写）
+_ACCOUNT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{1,29}$")
 
 
 def create_user(user: User, *, name: str, account: str, role_code: str, title: str = "",
@@ -49,7 +49,7 @@ def create_user(user: User, *, name: str, account: str, role_code: str, title: s
     """新建登录账号（管理后台「用户管理 → 新增用户」）。"""
     require(user, "user.manage")
     name = (name or "").strip()
-    account = (account or "").strip().lower()
+    account = (account or "").strip()
     title = (title or "").strip()
     password = password or ""
     if not name:
@@ -59,12 +59,12 @@ def create_user(user: User, *, name: str, account: str, role_code: str, title: s
     if not account:
         raise ValueError("请填写登录账号")
     if not _ACCOUNT_RE.match(account):
-        raise ValueError("账号需以字母开头、2–30 位，只能用小写字母、数字、点、下划线或短横线")
+        raise ValueError("账号需以字母开头、2–30 位，可用大小写字母、数字、点、下划线或短横线")
     if len(password) < 6:
         raise ValueError("初始密码至少 6 位")
     if len(title) > 40:
         raise ValueError("职务不能超过 40 个字")
-    if q1("SELECT id FROM employee WHERE tenant_id = ? AND account = ?", (user.tenant_id, account)):
+    if q1("SELECT id FROM employee WHERE tenant_id = ? AND lower(account) = lower(?)", (user.tenant_id, account)):
         raise ValueError("账号已存在，请换一个账号名")
     if not q1("SELECT code FROM role WHERE code = ?", (role_code,)):
         raise ValueError("角色不存在")
@@ -73,7 +73,7 @@ def create_user(user: User, *, name: str, account: str, role_code: str, title: s
         "employee",
         {
             "id": eid, "tenant_id": user.tenant_id, "name": name, "account": account,
-            "email": f"{account}@yunzhou.example", "mobile": "",
+            "email": f"{account.lower()}@yunzhou.example", "mobile": "",
             "password_hash": hash_password(password), "role_code": role_code,
             "title": title, "status": "active", "created_at": now_iso(),
         },

@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.5.16';
+const APP_VER = '1.5.17';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -2377,7 +2377,7 @@ function openUserCreateModal(roles, onDone) {
     <div class="modal-b">
       <div class="form-grid">
         <label class="field"><span>姓名 <em class="req">*</em></span><input id="uName" placeholder="真实姓名" autocomplete="off"></label>
-        <label class="field"><span>登录账号 <em class="req">*</em></span><input id="uAccount" placeholder="小写字母开头，如 chenwei" autocomplete="off"></label>
+        <label class="field"><span>登录账号 <em class="req">*</em></span><input id="uAccount" placeholder="字母开头，如 ChenWei 或 chenwei" autocomplete="off"></label>
         <label class="field"><span>职务</span><input id="uTitle" placeholder="如：顾问"></label>
         <label class="field"><span>角色</span><select id="uRole">${roleOptions}</select></label>
         <label class="field full"><span>初始密码（至少 6 位）</span><input id="uPass" value="123456"></label>
@@ -2392,11 +2392,11 @@ function openUserCreateModal(roles, onDone) {
   $('#uOk').onclick = async () => {
     err.hidden = true;
     const name = ($('#uName').value || '').trim();
-    const account = ($('#uAccount').value || '').trim().toLowerCase();
+    const account = ($('#uAccount').value || '').trim();
     const title = ($('#uTitle').value || '').trim();
     const pw = $('#uPass').value || '';
     if (!name) return fail('请填写姓名');
-    if (!/^[a-z][a-z0-9._-]{1,29}$/.test(account)) return fail('账号需以字母开头、2–30 位，只能用小写字母、数字、点、下划线或短横线');
+    if (!/^[A-Za-z][A-Za-z0-9._-]{1,29}$/.test(account)) return fail('账号需以字母开头、2–30 位，可用大小写字母、数字、点、下划线或短横线');
     if (pw.length < 6) return fail('初始密码至少 6 位');
     const btn = $('#uOk');
     btn.disabled = true; btn.textContent = '创建中…';

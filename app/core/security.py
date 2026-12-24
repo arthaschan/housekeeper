@@ -139,7 +139,7 @@ def authenticate(tenant_code: str, account: str, password: str) -> User | None:
     row = q1(
         """SELECT e.id, e.password_hash FROM employee e
              JOIN tenant t ON t.id = e.tenant_id
-            WHERE t.code = ? AND (e.account = ? OR e.email = ? OR e.mobile = ?)
+            WHERE t.code = ? AND (lower(e.account) = lower(?) OR e.email = ? OR e.mobile = ?)
               AND e.status = 'active'""",
         (tenant_code, account, account, account),
     )

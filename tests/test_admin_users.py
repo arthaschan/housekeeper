@@ -41,14 +41,28 @@ def test_create_user_validates_inputs(client, h_admin):
         assert msg in r.json()["detail"], r.text
 
 
-def test_duplicate_account_is_rejected_and_account_is_lowercased(client, h_admin):
+def test_account_keeps_case_and_login_is_case_insensitive(client, h_admin):
+    acct = "Mixed" + uuid.uuid4().hex[:6]
+    r1 = client.post("/api/admin/users", headers=h_admin, json={
+        "name": "大小写", "account": acct, "role_code": "advisor", "password": "secret123",
+    })
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["account"] == acct, "账号应保留输入的大小写"
+    # 登录时大小写不敏感（输入小写也能登录）
+    for variant in (acct, acct.lower(), acct.upper()):
+        lr = client.post("/api/auth/login", json={"tenant": "yunzhou", "account": variant, "password": "secret123"})
+        assert lr.status_code == 200, f"{variant}: {lr.text}"
+        assert lr.json()["user"]["account"] == acct
+
+
+def test_duplicate_account_is_rejected_case_insensitively(client, h_admin):
     acct = _acct("Dup")
     r1 = client.post("/api/admin/users", headers=h_admin, json={
         "name": "重复", "account": acct, "role_code": "advisor", "password": "123456",
     })
-    assert r1.status_code == 200 and r1.json()["account"] == acct.lower()
+    assert r1.status_code == 200 and r1.json()["account"] == acct
     r2 = client.post("/api/admin/users", headers=h_admin, json={
-        "name": "重复二", "account": acct.lower(), "role_code": "advisor", "password": "123456",
+        "name": "重复二", "account": acct.upper(), "role_code": "advisor", "password": "123456",
     })
     assert r2.status_code == 400 and "已存在" in r2.json()["detail"]
 
