@@ -1329,10 +1329,10 @@ a:hover { color: var(--red); }
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=2.0.6') right bottom / min(88vw, 1320px) auto no-repeat;
-  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 42%);
-  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 42%);
-  opacity: .98;
+  background: url('workbench-corner.jpg?v=3.1.0') right bottom / min(88vw, 1320px) auto no-repeat;
+  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .16) 24%, rgba(0, 0, 0, .60) 54%, #000 100%);
+  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, .16) 24%, rgba(0, 0, 0, .60) 54%, #000 100%);
+  opacity: .86;
   pointer-events: none;
 }
 .app .sidebar {
@@ -1480,9 +1480,12 @@ a:hover { color: var(--red); }
   --bg: #e8eefb;
 }
 .app .main {
-  background: radial-gradient(1000px 320px at 82% -40px, rgba(68, 85, 216, .20), transparent 70%), var(--bg);
+  background:
+    radial-gradient(900px 460px at 92% 100%, rgba(28, 68, 168, .24), transparent 72%),
+    radial-gradient(1000px 320px at 82% -40px, rgba(68, 85, 216, .20), transparent 70%),
+    var(--bg);
 }
-.app .main::before { filter: saturate(1.28) contrast(1.06); }
+.app .main::before { filter: saturate(1.08) contrast(1.04); }
 .app .sidebar {
   background: linear-gradient(180deg, #0f1c3d 0%, #16295a 55%, #1d3576 100%);
   color: #fff;
@@ -1649,3 +1652,23 @@ html.mobile .login-field input { font-size: 16px; }
 html.mobile .login-topbar { padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 0; }
 html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28px; }
 html.mobile .app .wb-chat-h h2::after { font-size: 14px; }
+
+/* ==================== v3.1 科技肌理底纹：保底卡片可读性 ==================== */
+.app .main::before {
+  background-size: min(80vw, 1200px) auto;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .12) 16%, #000 44%),
+    linear-gradient(0deg, #000 0%, rgba(0, 0, 0, .72) 30%, transparent 68%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .12) 16%, #000 44%),
+    linear-gradient(0deg, #000 0%, rgba(0, 0, 0, .72) 30%, transparent 68%);
+  mask-composite: intersect;
+  opacity: .88;
+}
+.app .wb-chat,
+.app .wb-side .card { background: rgba(255, 255, 255, .50); }
+.app .wb-chat .cx-sug,
+.app .wb-side .task { background: rgba(255, 255, 255, .42); }
+.app .wb-side .tiny.muted { color: #4d5a7d; }
+.app .wb-side .card-h .sub { color: #5b6786; }
