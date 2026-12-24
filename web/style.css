@@ -1394,6 +1394,17 @@ a:hover { color: var(--red); }
   border-color: rgba(255, 255, 255, .68);
 }
 .app .wb-side .wb-out-link { color: #3c4770; }
+
+/* 工作台四个卡片底部对齐：右侧三卡与左侧 AI 对话卡等高并均分余量 */
+.app .wb-side {
+  height: max(480px, calc(100vh - 320px));
+  max-height: none;
+}
+.app .wb-side .card { flex: 1 0 auto; }
+@media (max-width: 1180px) {
+  .app .wb-side { height: auto; }
+  .app .wb-side .card { flex: none; }
+}
 @media (max-width: 720px) {
   .app .main::before { left: 0; }
 }
