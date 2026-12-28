@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.6.1';
+const APP_VER = '1.6.2';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1129,12 +1129,13 @@ async function pageKb(force = false) {
   const tagList = Object.keys(tags).sort((a, b) => tags[b] - tags[a] || a.localeCompare(b));
 
   $('#page').innerHTML = `
+    ${manage ? `
     <div class="stat-row">
       ${kpi({ cls: 'blue', icon: 'docs', label: '资料', value: stats.docs || 0, unit: '篇' })}
       ${kpi({ cls: 'purple', icon: 'layers', label: '分段', value: stats.chunks || 0, unit: '段' })}
       ${kpi({ cls: 'amber', icon: 'grid', label: '格式', value: formats.size, unit: '种' })}
       ${kpi({ cls: 'green', icon: 'clock', label: '最近更新', value: latest ? esc(fmtDateCN(latest)) : '—', small: true })}
-    </div>
+    </div>` : ''}
 
     <div class="kb-grid">
       <section class="card">
