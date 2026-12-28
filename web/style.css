@@ -1994,7 +1994,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
 }
-.app #page > *:not(.proposal-bg),
+.app #page > *:not(.proposal-bg):not(.wb-blue-bg),
 #proposal .page > *:not(.proposal-bg) { position: relative; z-index: 1; }
 @media (max-width: 860px) {
   .proposal-bg { left: 0; height: 44vh; opacity: .85; }
