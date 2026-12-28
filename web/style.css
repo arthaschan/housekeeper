@@ -877,7 +877,7 @@ a:hover { color: var(--red); }
 }
 .login-art {
   position: absolute; inset: 0;
-  background: url('login-bg.jpg?v=4.6.2') right center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.6.3') right center / cover no-repeat;
   pointer-events: none; z-index: 0;
 }
 .login-topbar {
@@ -1532,7 +1532,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
   background: #fbf9f5;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.6.2') right center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.6.3') right center / cover no-repeat;
 }
 .login-topbar .brand-name { color: #5a3c2c; }
 .login-topbar .brand-mark.lg .logo,
@@ -1595,7 +1595,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=4.6.2') right bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.6.3') right bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   opacity: .88;
@@ -1671,7 +1671,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar {
   background:
     linear-gradient(180deg, rgba(251, 248, 242, .98) 0%, rgba(251, 248, 242, .94) 36%, rgba(251, 248, 242, .48) 66%, rgba(251, 248, 242, .04) 100%),
-    url('workbench-corner.jpg?v=4.6.2') center bottom / 100% auto no-repeat,
+    url('workbench-corner.jpg?v=4.6.3') center bottom / 100% auto no-repeat,
     linear-gradient(180deg, #fbf8f2, #f5efe4);
 }
 .app .side-foot {
@@ -1691,7 +1691,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner.jpg?v=4.6.2') center bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.6.3') center bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   pointer-events: none;
@@ -1706,7 +1706,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 27%;
   bottom: 13%;
-  background: url('workbench-corner.jpg?v=4.6.2') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner.jpg?v=4.6.3') center bottom / 100% auto no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
 }
@@ -1724,7 +1724,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner-soft.png?v=4.6.2') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') center bottom / 100% auto no-repeat;
   pointer-events: none;
 }
 .app .sidebar > * { position: relative; z-index: 1; }
@@ -1756,7 +1756,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 6%;
   left: -9%;
   right: -9%;
-  background: url('workbench-corner-soft.png?v=4.6.2') center bottom / 118% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') center bottom / 118% auto no-repeat;
 }
 .app .topbar {
   background: linear-gradient(90deg, rgba(255, 253, 248, .96), rgba(250, 245, 235, .92));
@@ -1801,7 +1801,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 5%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.6.2') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right bottom / 108% auto no-repeat;
 }
 .app .cx-empty { padding: 26px 20px 12px; }
 .app .cx-empty h3 { font-size: 22px; margin-top: 12px; }
@@ -1815,7 +1815,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 4%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.6.2') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') center bottom / 100% auto no-repeat;
 }
 
 /* ==================== v4.1.4 封面对话框透明玻璃，呼应封面玻璃面板 ==================== */
@@ -1844,12 +1844,12 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 22%;
   bottom: 4%;
-  background: url('workbench-corner-soft.png?v=4.6.2') right bottom / 112% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right bottom / 112% auto no-repeat;
 }
 
 /* ==================== v4.1.6 终稿：笔杆留边 + 玻璃高光呼应 + 链接对比 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.6.2') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right bottom / 108% auto no-repeat;
 }
 .login .login-card {
   background:
@@ -1894,21 +1894,21 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 16%;
   bottom: 11%;
-  background: url('workbench-corner-soft.png?v=4.6.2') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right bottom / 108% auto no-repeat;
 }
 
 /* ==================== v4.2.0 完整毛笔清晰显示，不裁笔杆 ==================== */
 .app .sidebar::before {
   -webkit-mask-image: none !important;
   mask-image: none !important;
-  background: url('workbench-corner-soft.png?v=4.6.2') right 8px bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right 8px bottom / 100% auto no-repeat;
 }
 
 /* ==================== v4.3.0 图片放大 + 毛笔靠边 + 内容上移 + 对话框不透明实底 ==================== */
 .app .sidebar::before {
   top: 8%;
   bottom: 6%;
-  background: url('workbench-corner-soft.png?v=4.6.2') right 0 bottom 46px / 114% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right 0 bottom 46px / 114% auto no-repeat;
 }
 .app .wb-chat,
 .app .wb-side .card {
@@ -1928,7 +1928,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 
 /* ==================== v4.4.1 侧栏换香港插画 + 保留完整毛笔，右下角不放图 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.6.2') right 0 bottom 46px / 114% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right 0 bottom 46px / 114% auto no-repeat;
 }
 .app .main::before { display: none !important; }
 
@@ -1936,23 +1936,23 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 6%;
   bottom: 4%;
-  background: url('workbench-corner-soft.png?v=4.6.2') right 0 bottom 74px / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right 0 bottom 74px / 108% auto no-repeat;
 }
 
 /* ==================== v4.4.3 香港插画精致化：完整入画、柔和投影、上移 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.6.2') right 8px bottom 118px / calc(100% - 16px) auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right 8px bottom 118px / calc(100% - 16px) auto no-repeat;
   filter: drop-shadow(0 10px 18px rgba(122, 61, 149, .12));
 }
 
 /* ==================== v4.4.4 空缺补齐 + 图片左右靠边 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.6.2') right 0 bottom 118px / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right 0 bottom 118px / 100% auto no-repeat;
 }
 
-/* ==================== v4.4.5 侧栏插画下移；v4.6.2 换上海外滩并收进菜单下方不压字 ==================== */
+/* ==================== v4.4.5 侧栏插画下移；v4.6.3 换上海外滩并收进菜单下方不压字 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.6.2') right 0 bottom 92px / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.6.3') right 0 bottom 92px / 100% auto no-repeat;
 }
 
 /* ==================== v4.4.6 对话框调成透明玻璃质感 ==================== */
@@ -1990,7 +1990,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   height: min(60vh, 520px);
   z-index: 0;
   pointer-events: none;
-  background: url('proposal-hk-bg.jpg?v=4.6.2') right bottom / cover no-repeat;
+  background: url('proposal-hk-bg.jpg?v=4.6.3') right bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
 }
@@ -2113,7 +2113,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 /* ==================== v4.4.9 AI 助手换标：云 → AI 玻璃质感标识 ==================== */
 .asst-av,
 .app .asst-av {
-  background: url('ai-avatar.png?v=4.6.2') center / cover no-repeat !important;
+  background: url('ai-avatar.png?v=4.6.3') center / cover no-repeat !important;
   color: transparent !important;
   font-size: 0 !important;
   box-shadow: none !important;
@@ -2137,7 +2137,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   z-index: 0;
   pointer-events: none;
   opacity: .78;
-  background: url('proposal-hk-bg.jpg?v=4.6.2') right bottom / cover no-repeat;
+  background: url('proposal-hk-bg.jpg?v=4.6.3') right bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
 }
@@ -2147,14 +2147,14 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app #page > *:not(.proposal-bg):not(.wb-blue-bg),
 #proposal .page > *:not(.proposal-bg) { position: relative; z-index: 1; }
 
-/* ==================== v4.6.2 矮窗口回落：避免上海图塔尖压到「系统设置」 ==================== */
+/* ==================== v4.6.3 矮窗口回落：避免上海图塔尖压到「系统设置」 ==================== */
 @media (max-height: 820px) {
   .app .sidebar::before {
-    background: url('workbench-corner-soft.png?v=4.6.2') right 0 bottom 94px / 85% auto no-repeat;
+    background: url('workbench-corner-soft.png?v=4.6.3') right 0 bottom 94px / 85% auto no-repeat;
   }
 }
 
-/* ==================== v4.6.2 四个对话框改为带彩色的透明玻璃 ==================== */
+/* ==================== v4.6.3 四个对话框改为带彩色的透明玻璃 ==================== */
 .app .wb-chat,
 .app .wb-side .card {
   background:
@@ -2194,7 +2194,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   border-color: rgba(203, 186, 226, .68);
 }
 
-/* ==================== v4.6.2 登录封面换 HONGKONG VIBES 海报（右侧整幅海报 + 左侧纸感底） ==================== */
+/* ==================== v4.6.3 登录封面换 HONGKONG VIBES 海报（右侧整幅海报 + 左侧纸感底） ==================== */
 .login {
   background:
     radial-gradient(900px 520px at 12% 18%, rgba(255, 250, 242, .85), transparent 70%),
@@ -2208,20 +2208,20 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   aspect-ratio: 2 / 3;
   background:
     linear-gradient(90deg, rgba(72, 48, 30, .22) 0%, rgba(72, 48, 30, .08) 2.4%, rgba(72, 48, 30, 0) 9%),
-    url('login-bg.jpg?v=4.6.2') right center / cover no-repeat !important;
+    url('login-bg.jpg?v=4.6.3') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 3.2%);
   mask-image: linear-gradient(90deg, transparent 0, #000 3.2%);
   filter: drop-shadow(-18px 0 34px rgba(70, 45, 25, .22));
 }
 
-/* ==================== v4.6.2 登录封面：海报全部文字已去除；左缘改渐变融入纸底；顶栏Logo放大；登录卡透明玻璃 ==================== */
+/* ==================== v4.6.3 登录封面：海报全部文字已去除；左缘改渐变融入纸底；顶栏Logo放大；登录卡透明玻璃 ==================== */
 .login {
   background:
     radial-gradient(900px 520px at 10% 16%, rgba(255, 252, 246, .70), transparent 70%),
     linear-gradient(115deg, #f4eee3 0%, #ebe1d3 48%, #e2d4c6 100%) !important;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.6.2') right center / cover no-repeat !important;
+  background: url('login-bg.jpg?v=4.6.3') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .22) 7%, rgba(0, 0, 0, .62) 16%, #000 27%);
   mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .22) 7%, rgba(0, 0, 0, .62) 16%, #000 27%);
   filter: none;
@@ -2266,12 +2266,12 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   }
 }
 
-/* ==================== v4.6.2 侧栏微缩香港：去底座后放大靠边；四卡改清透玻璃 ==================== */
+/* ==================== v4.6.3 侧栏微缩香港：去底座后放大靠边；四卡改清透玻璃 ==================== */
 .app .sidebar::before {
   top: 38%;
   left: 0; right: 0;
   bottom: 86px;
-  background: url('workbench-corner-soft.png?v=4.6.2') center bottom / 116% auto no-repeat !important;
+  background: url('workbench-corner-soft.png?v=4.6.3') center bottom / 116% auto no-repeat !important;
   -webkit-mask-image: none !important;
   mask-image: none !important;
   filter: saturate(.98) brightness(1.02) drop-shadow(0 10px 16px rgba(90, 80, 110, .16)) !important;
@@ -2279,7 +2279,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 @media (max-height: 820px) {
   .app .sidebar::before {
     bottom: 80px;
-    background: url('workbench-corner-soft.png?v=4.6.2') center bottom / 108% auto no-repeat !important;
+    background: url('workbench-corner-soft.png?v=4.6.3') center bottom / 108% auto no-repeat !important;
   }
 }
 .app .wb-chat,
@@ -2312,4 +2312,34 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   background: linear-gradient(90deg, rgba(255, 255, 255, .52) 0%, rgba(255, 255, 255, .38) 100%) !important;
   border-color: rgba(255, 255, 255, .72) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 6px 16px -12px rgba(90, 70, 120, .22) !important;
+}
+
+/* ==================== v4.6.3 登录封面换《一笔写出九座城·香港》水墨海报：左缘宽渐隐融进纸感背景 ==================== */
+.login {
+  background:
+    radial-gradient(880px 560px at 10% 14%, rgba(255, 252, 246, .86), transparent 72%),
+    radial-gradient(760px 560px at 52% 92%, rgba(226, 211, 187, .50), transparent 72%),
+    linear-gradient(108deg, #f8f3ea 0%, #f1e8d9 46%, #eadfd0 100%) !important;
+}
+.login-art {
+  aspect-ratio: 1001 / 1572;
+  background: url('login-bg.jpg?v=4.6.3') right center / cover no-repeat !important;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .06) 5%, rgba(0, 0, 0, .24) 11%, rgba(0, 0, 0, .55) 17%, rgba(0, 0, 0, .84) 23%, #000 30%);
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .06) 5%, rgba(0, 0, 0, .24) 11%, rgba(0, 0, 0, .55) 17%, rgba(0, 0, 0, .84) 23%, #000 30%);
+  filter: none;
+}
+.login .login-card {
+  background: linear-gradient(155deg, rgba(255, 253, 249, .50) 0%, rgba(255, 251, 243, .30) 48%, rgba(255, 248, 236, .38) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, .72) !important;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .34),
+    0 20px 48px -26px rgba(104, 74, 44, .30),
+    inset 0 1px 0 rgba(255, 255, 255, .70) !important;
+}
+@media (max-width: 860px) {
+  .login-art {
+    background-position: right center !important;
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .28) 12%, rgba(0, 0, 0, .68) 24%, #000 38%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .28) 12%, rgba(0, 0, 0, .68) 24%, #000 38%);
+  }
 }
