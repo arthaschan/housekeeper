@@ -2146,3 +2146,10 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 }
 .app #page > *:not(.proposal-bg):not(.wb-blue-bg),
 #proposal .page > *:not(.proposal-bg) { position: relative; z-index: 1; }
+
+/* ==================== v4.5.5 矮窗口回落：避免上海图塔尖压到「系统设置」 ==================== */
+@media (max-height: 820px) {
+  .app .sidebar::before {
+    background: url('workbench-corner-soft.png?v=4.5.5') right 0 bottom 94px / 85% auto no-repeat;
+  }
+}
