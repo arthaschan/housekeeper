@@ -613,6 +613,7 @@ async function pageWorkbench() {
     : WB_SUGS;
 
   $('#page').innerHTML = `
+    <div class="wb-blue-bg" aria-hidden="true"></div>
     <div class="wb2">
       <section class="card wb-chat">
         <div class="wb-chat-h">
