@@ -1525,3 +1525,158 @@ html.mobile .mobile-guard { margin-top: 12px; }
 html.mobile .login-field input { font-size: 16px; }
 html.mobile .login-topbar { padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 0; }
 html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28px; }
+
+/* ==================== v4.0 紫金香港主题：封面登录 + 内页工作台 ==================== */
+/* 登录页（封面设计图）：白底金蓝地球 + 白金磨砂卡 */
+.login {
+  background: #fbf9f5;
+}
+.login-art {
+  background: url('login-bg.jpg?v=4.0.3') center center / cover no-repeat;
+}
+.login-topbar .brand-name { color: #5a3c2c; }
+.login-topbar .brand-mark.lg .logo,
+.login-topbar .logo { filter: drop-shadow(0 1px 3px rgba(180, 140, 60, .18)); }
+.login-card {
+  background: linear-gradient(155deg, rgba(255, 253, 248, .80) 0%, rgba(248, 241, 228, .62) 100%);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  border: 1px solid rgba(201, 164, 76, .46);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .72),
+    0 28px 70px -24px rgba(122, 61, 149, .26),
+    inset 0 1px 0 rgba(255, 255, 255, .95);
+}
+.login-card-h h2 { color: #3a2f4a; }
+.login-card-h p { color: #6b5e72; }
+.login-field > span { color: #4d3f58; }
+.login-field .input-icon > svg,
+.login-field .eye svg { stroke: #8a7596; }
+.login-field input {
+  border: 1px solid #e0d3e6;
+  background: rgba(255, 255, 255, .82);
+  color: #3a2f4a;
+}
+.login-field input::placeholder { color: #9a8fa3; }
+.login-field input:focus {
+  border-color: #9b5cb8;
+  box-shadow: 0 0 0 3px rgba(155, 92, 184, .16);
+}
+.login-row { color: #6b5e72; }
+.forgot { color: #8b4fa8; }
+.login-submit {
+  background: linear-gradient(90deg, #c99a3e 0%, #a87a26 100%);
+  box-shadow: 0 12px 28px -8px rgba(168, 122, 38, .52), inset 0 1px 0 rgba(255, 255, 255, .30);
+}
+.login-submit:hover { box-shadow: 0 16px 34px -8px rgba(168, 122, 38, .66); }
+
+/* 工作台（内页设计图）：米白纸感底色 + 紫金水彩香港底纹 */
+.app {
+  --red: #7a3d95;
+  --red-2: #5e2c78;
+  --red-soft: #f2e8f7;
+  --red-line: #d9c3e6;
+  --ink: #3a2f4a;
+  --ink-2: #63556f;
+  --ink-3: #8c7e99;
+  --line: #e3d9e8;
+  --line-2: #efe7f2;
+  --bg: #f7f3ec;
+  --card: #fffdf8;
+  --gold: #c9a44c;
+  --gold-soft: #f8f0df;
+  --shadow: 0 2px 6px rgba(122, 61, 149, .04), 0 16px 36px -24px rgba(122, 61, 149, .26);
+}
+.app .main {
+  background:
+    radial-gradient(900px 280px at 88% -40px, rgba(201, 164, 76, .12), transparent 70%),
+    var(--bg);
+}
+.app .main::before {
+  content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
+  z-index: -1;
+  background: url('workbench-corner.jpg?v=4.0.3') right bottom / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
+  opacity: .88;
+  pointer-events: none;
+}
+.app .sidebar {
+  background: linear-gradient(180deg, #fbf8f2 0%, #f5efe4 100%);
+  color: var(--ink);
+}
+.app .sidebar .brand .brand-name { color: #3a2f4a; }
+.app .sidebar .brand .brand-sub { color: #9b8da0; }
+.app .nav-group { color: #a596ad; }
+.app .nav a { color: #6b5e72; }
+.app .nav a:hover { background: #f2e8f7; color: #7a3d95; }
+.app .nav a.active {
+  background: linear-gradient(90deg, #f2e8f7, #f8f0df);
+  color: #7a3d95; font-weight: 600;
+  box-shadow: inset 3px 0 0 #c9a44c;
+}
+.app .nav a .count { background: #efe3f4; color: #7a3d95; }
+.app .topbar { background: rgba(255, 253, 248, .90); border-bottom-color: #e7dccb; }
+.app .topbar h1 { color: #3a2f4a; }
+.app .btn.primary { background: linear-gradient(90deg, #8b4aa8, #6d3289); border-color: transparent; }
+.app .card-ico.blue { background: #f2e8f7; color: #7a3d95; }
+.app .card-ico.amber { background: #f8f0df; color: #b5862c; }
+.app .card-ico.purple { background: #f2e8f7; color: #7a3d95; }
+.app .wb-chat,
+.app .wb-side .card {
+  background: rgba(255, 253, 248, .50);
+  backdrop-filter: blur(22px) saturate(1.18);
+  -webkit-backdrop-filter: blur(22px) saturate(1.18);
+  border: 1px solid rgba(255, 255, 255, .88);
+  box-shadow:
+    0 0 0 1px rgba(201, 164, 76, .16),
+    0 16px 44px -22px rgba(122, 61, 149, .28),
+    inset 0 1px 0 rgba(255, 255, 255, .95);
+}
+.app .wb-chat .composer {
+  background: linear-gradient(90deg, #f0e6f7, #f8f0e2);
+  border-color: #d5bfe4;
+}
+.app .wb-chat .composer:focus-within {
+  border-color: #9b5cb8;
+  box-shadow: 0 0 0 3px rgba(155, 92, 184, .16);
+}
+.app .wb-chat .composer textarea::placeholder { color: #5b4a68; }
+.app .wb-chat .composer .send { background: linear-gradient(135deg, #8b4aa8, #6d3289); }
+.app .wb-chat .cx-sug,
+.app .wb-side .task { background: rgba(255, 253, 248, .44); }
+html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh; }
+
+/* ==================== v4.0.1 对话框去边框 + 登录按钮金色 ==================== */
+.login .login-card .login-submit {
+  background: linear-gradient(90deg, #c99a3e 0%, #a87a26 100%) !important;
+  box-shadow: 0 12px 28px -8px rgba(168, 122, 38, .52), inset 0 1px 0 rgba(255, 255, 255, .30);
+}
+.app .wb-chat,
+.app .wb-side .card {
+  border: 0 !important;
+  box-shadow:
+    0 0 0 1px rgba(201, 164, 76, 0),
+    0 16px 44px -22px rgba(122, 61, 149, .24) !important;
+}
+
+/* ==================== v4.0.2 底纹左缘羽化修正 ==================== */
+.app { --bg: #f5f0e8; }
+.app .main::before {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, transparent 46%, rgba(0, 0, 0, .24) 62%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, transparent 46%, rgba(0, 0, 0, .24) 62%, #000 100%);
+}
+
+/* ==================== v4.0.3 内页香港水彩图移至左侧栏 ==================== */
+.app .sidebar {
+  background:
+    linear-gradient(180deg, rgba(251, 248, 242, .98) 0%, rgba(251, 248, 242, .94) 36%, rgba(251, 248, 242, .48) 66%, rgba(251, 248, 242, .04) 100%),
+    url('workbench-corner.jpg?v=4.0.3') center bottom / 100% auto no-repeat,
+    linear-gradient(180deg, #fbf8f2, #f5efe4);
+}
+.app .side-foot {
+  background: rgba(251, 248, 242, .78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.app .main::before { display: none; }
