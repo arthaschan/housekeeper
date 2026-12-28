@@ -1532,7 +1532,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
   background: #fbf9f5;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.0.3') center center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.1.6') center center / cover no-repeat;
 }
 .login-topbar .brand-name { color: #5a3c2c; }
 .login-topbar .brand-mark.lg .logo,
@@ -1595,7 +1595,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=4.0.3') right bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.1.6') right bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   opacity: .88;
@@ -1671,7 +1671,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar {
   background:
     linear-gradient(180deg, rgba(251, 248, 242, .98) 0%, rgba(251, 248, 242, .94) 36%, rgba(251, 248, 242, .48) 66%, rgba(251, 248, 242, .04) 100%),
-    url('workbench-corner.jpg?v=4.0.3') center bottom / 100% auto no-repeat,
+    url('workbench-corner.jpg?v=4.1.6') center bottom / 100% auto no-repeat,
     linear-gradient(180deg, #fbf8f2, #f5efe4);
 }
 .app .side-foot {
@@ -1680,3 +1680,180 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   -webkit-backdrop-filter: blur(6px);
 }
 .app .main::before { display: none; }
+
+/* ==================== v4.0.4 侧栏水彩图上移并羽化融入背景色 ==================== */
+.app .sidebar {
+  position: relative;
+  background: linear-gradient(180deg, #fbf8f2 0%, #f8f4ec 100%) !important;
+}
+.app .sidebar::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 27%; bottom: 13%;
+  z-index: 0;
+  background: url('workbench-corner.jpg?v=4.1.6') center bottom / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
+  pointer-events: none;
+}
+.app .sidebar > * { position: relative; z-index: 1; }
+.app .side-foot {
+  background: linear-gradient(180deg, rgba(248, 244, 236, .35), rgba(248, 244, 236, .88));
+  border-top-color: rgba(201, 164, 76, .10);
+}
+
+/* ==================== v4.0.5 水彩底部对齐红框区间、上方长羽化 ==================== */
+.app .sidebar::before {
+  top: 27%;
+  bottom: 13%;
+  background: url('workbench-corner.jpg?v=4.1.6') center bottom / 100% auto no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
+}
+
+/* ==================== v4.1 透明羽化水彩融入侧栏 + 紫金层次优化 ==================== */
+.app {
+  --bg: #f8f5ee;
+}
+.app .sidebar {
+  position: relative;
+  background: linear-gradient(180deg, #fbf8f2 0%, #f8f5ee 100%) !important;
+}
+.app .sidebar::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 27%; bottom: 13%;
+  z-index: 0;
+  background: url('workbench-corner-soft.png?v=4.1.6') center bottom / 100% auto no-repeat;
+  pointer-events: none;
+}
+.app .sidebar > * { position: relative; z-index: 1; }
+.app .side-foot {
+  background: transparent;
+  border-top-color: rgba(201, 164, 76, .10);
+}
+.app .main {
+  background:
+    radial-gradient(900px 320px at 88% -40px, rgba(201, 164, 76, .11), transparent 70%),
+    radial-gradient(760px 300px at 24% 100%, rgba(122, 61, 149, .055), transparent 72%),
+    var(--bg);
+}
+.app .wb-chat,
+.app .wb-side .card {
+  background: rgba(255, 253, 249, .66) !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .90) inset,
+    0 14px 40px -24px rgba(122, 61, 149, .22) !important;
+}
+
+/* ==================== v4.1.1 大气版：画笔完整下移放大 + 紫金舒展层次 ==================== */
+.app .sidebar {
+  overflow: hidden;
+  background: linear-gradient(180deg, #fbf8f2 0%, #f8f5ee 100%) !important;
+}
+.app .sidebar::before {
+  top: 33%;
+  bottom: 6%;
+  left: -9%;
+  right: -9%;
+  background: url('workbench-corner-soft.png?v=4.1.6') center bottom / 118% auto no-repeat;
+}
+.app .topbar {
+  background: linear-gradient(90deg, rgba(255, 253, 248, .96), rgba(250, 245, 235, .92));
+  border-bottom: 1px solid rgba(201, 164, 76, .18);
+}
+.app .nav a { padding-top: 10px; padding-bottom: 10px; border-radius: 10px; }
+.app .nav a.active { box-shadow: inset 3px 0 0 #c9a44c, 0 6px 18px -12px rgba(122, 61, 149, .35); }
+.app .asst-av,
+.app .composer .send {
+  background: linear-gradient(135deg, #9b5cb8 0%, #7a3d95 55%, #6d3289 100%);
+  box-shadow: 0 8px 20px -8px rgba(122, 61, 149, .55), inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+.app .asst-av.lg {
+  width: 60px; height: 60px; border-radius: 18px; font-size: 28px;
+  box-shadow: 0 14px 32px -12px rgba(122, 61, 149, .55), 0 0 0 6px rgba(201, 164, 76, .10), inset 0 1px 0 rgba(255, 255, 255, .30);
+}
+.app .cx-empty { padding: 34px 24px 18px; }
+.app .cx-empty h3 { font-size: 25px; font-weight: 700; color: #3a2f4a; letter-spacing: -.015em; margin-top: 14px; }
+.app .cx-empty p { font-size: 13.5px; color: #6b5e72; line-height: 1.9; }
+.app .cx-sug {
+  padding: 12px 14px;
+  background: rgba(255, 253, 249, .52);
+  border-color: rgba(201, 164, 76, .16);
+}
+.app .cx-sug:hover {
+  background: rgba(255, 253, 249, .82);
+  border-color: rgba(155, 92, 184, .38);
+}
+.app .cx-sug b { color: #3a2f4a; font-size: 13px; }
+.app .cx-sug span { color: #7a6c84; }
+.app .wb-chat,
+.app .wb-side .card {
+  background: rgba(255, 253, 249, .72) !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .92) inset,
+    0 20px 50px -28px rgba(122, 61, 149, .26) !important;
+}
+
+/* ==================== v4.1.2 整支毛笔完整显现 + 建议区排版修正 ==================== */
+.app .sidebar::before {
+  top: 30%;
+  bottom: 5%;
+  left: 0;
+  right: 0;
+  background: url('workbench-corner-soft.png?v=4.1.6') right bottom / 108% auto no-repeat;
+}
+.app .cx-empty { padding: 26px 20px 12px; }
+.app .cx-empty h3 { font-size: 22px; margin-top: 12px; }
+.app .cx-empty p { font-size: 13px; line-height: 1.85; }
+.app .cx-sug { padding: 9px 12px; }
+.app .cx-sug b { font-size: 12.5px; }
+
+/* ==================== v4.1.3 整支毛笔完整居中显现 ==================== */
+.app .sidebar::before {
+  top: 22%;
+  bottom: 4%;
+  left: 0;
+  right: 0;
+  background: url('workbench-corner-soft.png?v=4.1.6') center bottom / 100% auto no-repeat;
+}
+
+/* ==================== v4.1.4 封面对话框透明玻璃，呼应封面玻璃面板 ==================== */
+.login .login-card {
+  background: linear-gradient(155deg, rgba(255, 255, 255, .34) 0%, rgba(226, 238, 255, .18) 100%) !important;
+  backdrop-filter: blur(24px) saturate(1.45) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.45) !important;
+  border: 1px solid rgba(255, 255, 255, .72) !important;
+  box-shadow:
+    0 0 0 1px rgba(120, 175, 255, .22),
+    0 28px 70px -24px rgba(24, 66, 138, .30),
+    inset 0 1px 0 rgba(255, 255, 255, .92) !important;
+}
+.login .login-card .login-field input {
+  background: rgba(255, 255, 255, .52) !important;
+  border-color: rgba(255, 255, 255, .78) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.login .login-card .login-field > span,
+.login .login-card-h h2,
+.login .login-card-h p { color: #2f2740 !important; }
+.login .login-card .login-field input::placeholder { color: #6d6378 !important; }
+
+/* ==================== v4.1.5 毛笔适度放大突出，完整不裁切 ==================== */
+.app .sidebar::before {
+  top: 22%;
+  bottom: 4%;
+  background: url('workbench-corner-soft.png?v=4.1.6') right bottom / 112% auto no-repeat;
+}
+
+/* ==================== v4.1.6 终稿：笔杆留边 + 玻璃高光呼应 + 链接对比 ==================== */
+.app .sidebar::before {
+  background: url('workbench-corner-soft.png?v=4.1.6') right bottom / 108% auto no-repeat;
+}
+.login .login-card {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, .24) 0%, transparent 36%, transparent 74%, rgba(255, 255, 255, .14) 100%),
+    linear-gradient(155deg, rgba(255, 255, 255, .34) 0%, rgba(226, 238, 255, .18) 100%) !important;
+}
+.login .forgot { color: #6d3289 !important; }
