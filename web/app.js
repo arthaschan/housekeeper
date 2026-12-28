@@ -1402,6 +1402,7 @@ async function pageProposal(pid) {
   const items = data.items || [];
 
   $('#page').innerHTML = `
+    <div class="proposal-bg" aria-hidden="true"></div>
     <div class="row" style="margin-bottom:16px">
       <p class="muted small">方案是先「找相似」再「改写」，不是凭空生成。草稿须复核后才能给客户。</p>
       <div class="spacer"></div>
