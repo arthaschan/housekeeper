@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.6.0';
+const APP_VER = '1.6.1';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -374,25 +374,34 @@ async function loadMeta() {
   } catch (e) { /* 元信息失败不阻塞登录 */ }
 }
 
+/* 记住上次登录成功的账号（仅存本机浏览器；不存密码）。
+   第一次登录时账号框为空；同一台设备第二次登录起自动回填上次账号。 */
+const LAST_ACCOUNT_KEY = 'ws_last_account';
 function showLogin() {
   $('#app').hidden = true;
   $('#login').hidden = false;
+  const acc = $('#account');
+  if (acc && !acc.value) acc.value = localStorage.getItem(LAST_ACCOUNT_KEY) || '';
+  const pw = $('#password');
+  if (pw) pw.value = '';
 }
 
 async function login() {
   const btn = $('#loginBtn');
   btn.disabled = true;
+  const account = $('#account').value.trim();
   try {
     const res = await api('/api/auth/login', {
       method: 'POST',
       body: {
         tenant: $('#tenant').value.trim(),
-        account: $('#account').value.trim(),
+        account,
         password: $('#password').value,
       },
     });
     S.token = res.token;
     localStorage.setItem('ws_token', res.token);
+    localStorage.setItem(LAST_ACCOUNT_KEY, account);
     S.user = res.user;
     S.runtime = res.runtime || {};
     boot();

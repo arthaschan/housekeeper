@@ -7,7 +7,7 @@ from app.db import q1
 
 def _login(client, account: str, password: str = "123456") -> dict:
     r = client.post("/api/auth/login", json={
-        "tenant": "yunzhou", "account": account, "password": password,
+        "tenant": "zeto", "account": account, "password": password,
     })
     assert r.status_code == 200, r.text
     return {"X-WS-Token": r.json()["token"]}

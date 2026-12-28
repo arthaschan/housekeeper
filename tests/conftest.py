@@ -57,7 +57,7 @@ def client():
 
 def login(client: TestClient, account: str) -> dict:
     r = client.post("/api/auth/login", json={
-        "tenant": "yunzhou", "account": account, "password": "123456",
+        "tenant": "zeto", "account": account, "password": "123456",
     })
     assert r.status_code == 200, r.text
     return {"X-WS-Token": r.json()["token"]}

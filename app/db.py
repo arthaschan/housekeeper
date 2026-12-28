@@ -317,6 +317,19 @@ def _migrate_role_names(c: sqlite3.Connection) -> None:
 _ZH_INDEX_VERSION = 1
 
 
+def _migrate_tenant_code(c: sqlite3.Connection) -> None:
+    """正式团队代码由 yunzhou 改为 zeto（只改 code；tenant.id 与外键保持不变）。"""
+    try:
+        cur = c.execute(
+            "UPDATE tenant SET code = 'zeto' WHERE code = 'yunzhou' "
+            "AND NOT EXISTS (SELECT 1 FROM tenant WHERE code = 'zeto')"
+        )
+        if cur.rowcount:
+            c.commit()
+    except sqlite3.OperationalError:
+        return
+
+
 def _migrate_zh_index(c: sqlite3.Connection) -> None:
     """老库升级：按新的中文规范化重新计算 chunk 向量与 token_len。
 
@@ -361,6 +374,7 @@ def init_db(force: bool = False) -> None:
         _migrate_calendar_columns(c)
         _migrate_role_perms(c)
         _migrate_role_names(c)
+        _migrate_tenant_code(c)
         _migrate_zh_index(c)
         if not fts_enabled():
             _drop_fts(c)

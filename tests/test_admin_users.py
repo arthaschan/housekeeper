@@ -18,7 +18,7 @@ def test_admin_can_create_user_and_new_user_can_login(client, h_admin):
     assert u["account"] == acct and u["name"] == "新同事" and u["status"] == "active"
     assert u["role_name"] == "业务"
 
-    lr = client.post("/api/auth/login", json={"tenant": "yunzhou", "account": acct, "password": "secret123"})
+    lr = client.post("/api/auth/login", json={"tenant": "zeto", "account": acct, "password": "secret123"})
     assert lr.status_code == 200, lr.text
     assert lr.json()["user"]["name"] == "新同事"
     assert "kb.read" in lr.json()["user"]["perms"]
@@ -50,7 +50,7 @@ def test_account_keeps_case_and_login_is_case_insensitive(client, h_admin):
     assert r1.json()["account"] == acct, "账号应保留输入的大小写"
     # 登录时大小写不敏感（输入小写也能登录）
     for variant in (acct, acct.lower(), acct.upper()):
-        lr = client.post("/api/auth/login", json={"tenant": "yunzhou", "account": variant, "password": "secret123"})
+        lr = client.post("/api/auth/login", json={"tenant": "zeto", "account": variant, "password": "secret123"})
         assert lr.status_code == 200, f"{variant}: {lr.text}"
         assert lr.json()["user"]["account"] == acct
 

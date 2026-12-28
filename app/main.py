@@ -149,7 +149,7 @@ def meta():
         "product": "Zeto工作智能体",
         "version": "1.0.0",
         "build": config.BUILD_ID,
-        "tenant": "yunzhou",
+        "tenant": "zeto",
         "demo": config.DEMO_MODE,
         "runtime": config.runtime_profile(),
         "demo_accounts": [

@@ -8,7 +8,7 @@
 """
 from __future__ import annotations
 
-_TENANT = "yunzhou"
+_TENANT = "zeto"
 
 
 def _login(client, account: str, password: str):

@@ -507,7 +507,7 @@ def _seed_briefs() -> dict:
 def seed_all() -> dict:
     insert(
         "tenant",
-        {"id": TENANT_ID, "code": "yunzhou", "name": "云舟保险团队", "created_at": now_iso()},
+        {"id": TENANT_ID, "code": "zeto", "name": "云舟保险团队", "created_at": now_iso()},
     )
     _mk_roles()
     _mk_users()
