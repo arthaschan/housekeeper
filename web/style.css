@@ -1952,7 +1952,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 
 /* ==================== v4.4.5 侧栏插画下移；v4.5.5 换上海外滩并收进菜单下方不压字 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.5.5') right 0 bottom 94px / 85% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.5.5') right 0 bottom 92px / 100% auto no-repeat;
 }
 
 /* ==================== v4.4.6 对话框调成透明玻璃质感 ==================== */
