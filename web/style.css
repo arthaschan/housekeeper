@@ -1532,7 +1532,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
   background: #fbf9f5;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.1.7') center center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.1.8') center center / cover no-repeat;
 }
 .login-topbar .brand-name { color: #5a3c2c; }
 .login-topbar .brand-mark.lg .logo,
@@ -1595,7 +1595,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=4.1.7') right bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.1.8') right bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   opacity: .88;
@@ -1671,7 +1671,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar {
   background:
     linear-gradient(180deg, rgba(251, 248, 242, .98) 0%, rgba(251, 248, 242, .94) 36%, rgba(251, 248, 242, .48) 66%, rgba(251, 248, 242, .04) 100%),
-    url('workbench-corner.jpg?v=4.1.7') center bottom / 100% auto no-repeat,
+    url('workbench-corner.jpg?v=4.1.8') center bottom / 100% auto no-repeat,
     linear-gradient(180deg, #fbf8f2, #f5efe4);
 }
 .app .side-foot {
@@ -1691,7 +1691,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner.jpg?v=4.1.7') center bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.1.8') center bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   pointer-events: none;
@@ -1706,7 +1706,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 27%;
   bottom: 13%;
-  background: url('workbench-corner.jpg?v=4.1.7') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner.jpg?v=4.1.8') center bottom / 100% auto no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
 }
@@ -1724,7 +1724,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner-soft.png?v=4.1.7') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.1.8') center bottom / 100% auto no-repeat;
   pointer-events: none;
 }
 .app .sidebar > * { position: relative; z-index: 1; }
@@ -1756,7 +1756,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 6%;
   left: -9%;
   right: -9%;
-  background: url('workbench-corner-soft.png?v=4.1.7') center bottom / 118% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.1.8') center bottom / 118% auto no-repeat;
 }
 .app .topbar {
   background: linear-gradient(90deg, rgba(255, 253, 248, .96), rgba(250, 245, 235, .92));
@@ -1801,7 +1801,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 5%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.1.7') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.1.8') right bottom / 108% auto no-repeat;
 }
 .app .cx-empty { padding: 26px 20px 12px; }
 .app .cx-empty h3 { font-size: 22px; margin-top: 12px; }
@@ -1815,7 +1815,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 4%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.1.7') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.1.8') center bottom / 100% auto no-repeat;
 }
 
 /* ==================== v4.1.4 封面对话框透明玻璃，呼应封面玻璃面板 ==================== */
@@ -1844,12 +1844,12 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 22%;
   bottom: 4%;
-  background: url('workbench-corner-soft.png?v=4.1.7') right bottom / 112% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.1.8') right bottom / 112% auto no-repeat;
 }
 
 /* ==================== v4.1.6 终稿：笔杆留边 + 玻璃高光呼应 + 链接对比 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.1.7') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.1.8') right bottom / 108% auto no-repeat;
 }
 .login .login-card {
   background:
@@ -1889,3 +1889,10 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 }
 .login .login-card .login-field input::placeholder { color: #4d5568 !important; }
 .login .login-card .forgot { color: #4a1c68 !important; text-shadow: 0 1px 6px rgba(255, 255, 255, .8); }
+
+/* ==================== v4.1.8 侧栏水彩整体上移，底部留白更舒展 ==================== */
+.app .sidebar::before {
+  top: 16%;
+  bottom: 11%;
+  background: url('workbench-corner-soft.png?v=4.1.8') right bottom / 108% auto no-repeat;
+}
