@@ -33,7 +33,7 @@
       : '';
 
     const sections = [];
-    let cur = null;
+    let cur = null, last = null;
     src.split(/\n\s*\n/).forEach((block) => {
       const b = block.trim();
       if (!b) return;
@@ -41,29 +41,33 @@
       if (h) {
         cur = { name: plain(h[1]), items: [] };
         sections.push(cur);
+        last = null;
         return;
       }
       if (!cur) return;
       const lines = b.split('\n').map((x) => x.trim()).filter(Boolean);
+      // 「对团队意味着什么」可能紧跟事实，也可能空一行另起一段，两种情况都要挂到上一条
       const whyIdx = lines.findIndex((l) => /^\*{0,2}\s*对团队意味着什么\s*[：:]/.test(l));
-      let factLines = lines, why = '';
+      let why = '';
       if (whyIdx >= 0) {
-        factLines = lines.slice(0, whyIdx);
         why = plain(lines[whyIdx].replace(/^\*{0,2}\s*对团队意味着什么\s*[：:]\s*\*{0,2}/, ''));
+        if (whyIdx === 0 && last) { last.why = why; return; }
+        lines.splice(whyIdx, 1);
       }
-      const fact = factLines.join(' ');
+      const fact = lines.join(' ');
       if (!fact || /^#/.test(fact)) return;
       const links = [];
       fact.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => { links.push({ label, url }); return ''; });
       const text = plain(fact);
       const firstSentence = (text.split(/[。！？]/)[0] || text).trim();
-      cur.items.push({
+      last = {
         title: cut(firstSentence || text, 46),
         body: cut(text, 190),
         why,
         links,
         section: cur.name,
-      });
+      };
+      cur.items.push(last);
     });
     return { dateISO, title: titleMatch ? plain(titleMatch[1]) : '', sections,
              items: sections.reduce((a, s) => a.concat(s.items), []) };
