@@ -2379,4 +2379,28 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
     height: 46vh !important;
     opacity: .74 !important;
   }
+/* ==================== v4.6.7 金融情报：每日精髓提炼 + Zeto 模板海报导出 ==================== */
+.intel-digest {
+  margin: 0 0 18px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1px solid #d8e5ff;
+  background: linear-gradient(135deg, #f2f7ff 0%, #eaf1ff 100%);
+}
+.intel-digest-h {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 15px; font-weight: 700; color: #123a9c; margin-bottom: 10px;
+}
+.intel-digest-h .tiny { font-weight: 400; margin-left: auto; }
+.intel-digest-star { color: #1654d6; font-size: 16px; }
+.intel-digest-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.intel-digest-list li { font-size: 13px; line-height: 1.65; color: #33496f; }
+.intel-digest-list li b { color: #13294f; margin-right: 6px; }
+.zp-modal-b { max-height: 62vh; overflow: auto; display: flex; justify-content: center; background: #eef3fb; }
+.zp-preview { width: 100%; overflow: hidden; }
+.zp-modal-f { flex-wrap: wrap; gap: 8px; }
+@media (max-width: 768px) {
+  .intel-digest { padding: 14px 14px; }
+  .intel-digest-h .tiny { margin-left: 0; width: 100%; }
+  .zp-modal-b { max-height: 55vh; }
 }

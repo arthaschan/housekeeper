@@ -13,7 +13,7 @@ const S = {
   booted: false,
 };
 
-const APP_VER = '1.6.2';
+const APP_VER = '1.6.4';
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1654,12 +1654,13 @@ async function pageIntel(bid) {
 
   const histCount = items.length;
   $('#page').innerHTML = `
+    ${can('admin.all') ? `
     <div class="stat-row">
       ${kpi({ cls: 'red', icon: 'trend', label: '今日简报', value: todayBrief ? '已就绪' : '准备中', small: true, note: todayStr })}
       ${kpi({ cls: 'blue', icon: 'docs', label: '本期条目', value: '—', id: 'kpiItems' })}
       ${kpi({ cls: 'purple', icon: 'layers', label: '本期分题', value: '—', id: 'kpiSections' })}
       ${kpi({ cls: 'amber', icon: 'clock', label: '往期简报', value: items.length, unit: '篇' })}
-    </div>
+    </div>` : ''}
     <section class="card">
       <div class="card-b tight" id="histBox" hidden></div>
       <div class="doc-body" id="briefBody"><div class="empty">加载中…</div></div>
@@ -1717,7 +1718,7 @@ async function loadBrief(bid, histCount) {
 
   box.innerHTML = `
     <div class="doc-actions" style="margin:0 0 4px"><div class="spacer"></div>${actionBtns.join('')}</div>
-    <div id="iBody"><div class="md">${briefHtml(b.content_md)}</div></div>`;
+    <div id="iBody">${ZetoPoster.highlightsHtml(ZetoPoster.parseBrief(b.content_md))}<div class="md">${briefHtml(b.content_md)}</div></div>`;
 
   const hb = $('#histBtn');
   if (hb) hb.onclick = () => {
@@ -1750,7 +1751,7 @@ async function loadBrief(bid, histCount) {
       toast('已发布，团队可见'); loadBrief(bid, histCount); pageIntelRefresh(bid);
     } catch (e) { toast(e.message, true); }
   };
-  $('#iExport').onclick = () => downloadMd(b.title + '.md', b.content_md);
+  $('#iExport').onclick = () => ZetoPoster.openExportModal(b);
 }
 
 function pageIntelRefresh(bid) {
@@ -1813,12 +1814,13 @@ async function pageSchedule() {
   const chips = [['all', '全部', items.length], ['shared', '共享日程', shared.length], ['mine', '我的日程', mine.length]];
 
   $('#page').innerHTML = `
+    ${isAdmin ? `
     <div class="stat-row">
       ${kpi({ cls: 'blue', icon: 'clock', label: '本周日程', value: items.length, unit: '项', note: `今日 ${todayCount} 项` })}
       ${kpi({ cls: 'red', icon: 'layers', label: '共享日程', value: shared.length, unit: '项', note: '后台导入 · 全员可见' })}
       ${kpi({ cls: 'purple', icon: 'calendar', label: '我的日程', value: mine.length, unit: '项', note: '仅本人可见' })}
       ${kpi({ cls: 'green', icon: 'check', label: '未完成待办', value: openCount, unit: '件', note: `已完成 ${doneCount} 件` })}
-    </div>
+    </div>` : ''}
     <div class="row wrap" style="margin-bottom:14px">
       <button class="btn sm ghost" id="prevW">← 上周</button>
       <button class="btn sm ghost" id="thisW">本周</button>
