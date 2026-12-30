@@ -2,6 +2,25 @@
 (function (global) {
   'use strict';
 
+  const LOGO_SRC = 'logo.png?v=4.7.0';
+  let logoDataUri = '';
+  // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
+  async function ensureLogo() {
+    if (logoDataUri) return logoDataUri;
+    try {
+      const r = await fetch(LOGO_SRC);
+      if (!r.ok) return '';
+      const blob = await r.blob();
+      logoDataUri = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = reject;
+        fr.readAsDataURL(blob);
+      });
+    } catch (_) { logoDataUri = ''; }
+    return logoDataUri;
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -124,7 +143,8 @@
     .zp-head{position:relative;overflow:hidden;background:#fff;border-radius:14px;padding:18px 22px 16px;
       box-shadow:0 2px 10px rgba(24,58,120,.06)}
     .zp-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
-    .zp-mark{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#1654d6}
+    .zp-mark{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#1654d6}
+    .zp-mark .zp-logo{height:28px;width:auto;display:block;flex:none}
     .zp-mark i{display:inline-block;width:8px;height:8px;border-radius:2px;background:#1654d6;transform:rotate(45deg)}
     .zp-org{font-size:13px;color:#6b7c99;text-align:right;line-height:1.5}
     .zp-title{position:relative;z-index:2;margin:14px 0 6px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#122a5c}
@@ -152,7 +172,7 @@
     .zp-foot{margin-top:14px;text-align:center;font-size:11px;line-height:1.7;color:#8495b2}
   </style>
   <div class="zp-head">
-    <div class="zp-top"><div class="zp-mark"><i></i>Zeto</div>
+    <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}Zeto</div>
       <div class="zp-org">洞察全球变化 · 把握财富未来<br>Zeto工作智能体</div></div>
     <div class="zp-title"><em>Zeto</em>时事资讯周报</div>
     <div class="zp-slogan">监管 · 金融 · 科技</div>
@@ -215,7 +235,8 @@
     });
   }
 
-  function openExportModal(brief) {
+  async function openExportModal(brief) {
+    await ensureLogo();
     const parsed = parseBrief(brief.content_md || '');
     const html = posterHtml(parsed, brief.title || '');
     const baseName = `Zeto时事资讯周报-${parsed.dateISO || '导出'}`;
