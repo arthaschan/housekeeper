@@ -108,11 +108,17 @@ def main() -> int:
         h = hashlib.md5(Path(x["_pdf"]).read_bytes()).hexdigest()
         x["_md5"] = h
         groups.setdefault(h, []).append(x)
-    reps = [v[0] for v in groups.values()]
+    all_reps = [v[0] for v in groups.values()]
     stats["待OCR"] = len(todos)
-    stats["唯一原件"] = len(reps)
-    stats["镜像复用"] = len(todos) - len(reps)
-    print(f"[ocr] 待处理 {len(todos)} 篇 → 唯一原件 {len(reps)} 份；统计 {dict(stats)}", flush=True)
+    stats["唯一原件"] = len(all_reps)
+    stats["镜像复用"] = len(todos) - len(all_reps)
+    # 断点续跑：一组的所有镜像 md 均已落盘时，不再重复 OCR，仅从已有 md 回读正文
+    done_reps = [r for r in all_reps if all(Path(y["md_path"]).is_file() for y in groups[r["_md5"]])]
+    reps = [r for r in all_reps if r not in done_reps]
+    stats["已有md复用"] = len(done_reps)
+    stats["本次OCR"] = len(reps)
+    print(f"[ocr] 待处理 {len(todos)} 篇 → 唯一原件 {len(all_reps)} 份；"
+          f"已有 {len(done_reps)}、本次需 OCR {len(reps)}；统计 {dict(stats)}", flush=True)
     if not args.apply:
         for x in todos[:10]:
             print("  ", x["title"][:110])
@@ -135,6 +141,32 @@ def main() -> int:
 
     docs: list[dict] = []
     failed: list[dict] = []
+    def emit_group(h: str, txt: str, npages: int) -> None:
+        clean = txt.strip()
+        if len(clean) < args.min_chars:
+            for y in groups[h]:
+                failed.append({"pdf_rel": y["pdf_rel"], "title": y["title"],
+                               "chars": len(clean), "ocr_pages": npages})
+            return
+        for y in groups[h]:
+            body = f"# 來源目錄：{y['pdf_rel']}\n\n{clean}"
+            Path(y["md_path"]).write_text(body, encoding="utf-8")
+            docs.append({
+                "doc_id": "",
+                "title": y["title"],
+                "md_rel": f"corpus/培训知识库/{cat}/{y['title']}.md",
+                "pdf_rel": y["pdf_rel"],
+                "src_rel": y["src_rel"],
+                "chars": len(clean),
+                "ocr_pages": npages,
+                "md5": h,
+            })
+
+    for r in done_reps:
+        h = r["_md5"]
+        existing_txt = Path(r["md_path"]).read_text(encoding="utf-8").split("\n\n", 1)[-1]
+        emit_group(h, existing_txt, 0)
+
     t0 = time.time()
     batch_size = max(args.workers * 3, 6)
     for start in range(0, len(reps), batch_size):
@@ -158,26 +190,10 @@ def main() -> int:
                     results[key] = ("", 0)
         for x in batch:
             txt, npages = results.get(x["_md5"], ("", 0))
-            if len(txt.strip()) < args.min_chars:
-                for y in groups[x["_md5"]]:
-                    failed.append({"pdf_rel": y["pdf_rel"], "title": y["title"],
-                                   "chars": len(txt.strip()), "ocr_pages": npages})
-                continue
-            for y in groups[x["_md5"]]:
-                body = f"# 來源目錄：{y['pdf_rel']}\n\n{txt.strip()}"
-                Path(y["md_path"]).write_text(body, encoding="utf-8")
-                docs.append({
-                    "doc_id": "",
-                    "title": y["title"],
-                    "md_rel": f"corpus/培训知识库/{cat}/{y['title']}.md",
-                    "pdf_rel": y["pdf_rel"],
-                    "src_rel": y["src_rel"],
-                    "chars": len(txt.strip()),
-                    "ocr_pages": npages,
-                    "md5": y["_md5"],
-                })
-        print(f"[ocr] 唯一原件 {min(start + batch_size, len(reps))}/{len(reps)} | "
+            emit_group(x["_md5"], txt, npages)
+        print(f"[ocr] 本次 OCR {min(start + batch_size, len(reps))}/{len(reps)} | "
               f"成文 {len(docs)}/{len(todos)} | 失败 {len(failed)} | {time.time()-t0:.0f}s", flush=True)
+    print(f"[ocr] 扫描件 OCR 完成，总计 {len(docs)} 篇成文 / {len(failed)} 失败", flush=True)
 
     out = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
