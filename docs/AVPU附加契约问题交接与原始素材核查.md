@@ -260,3 +260,61 @@ systemctl is-active housekeeper
 - 历史盘点文档：`docs/PDF关联与未上传文件分析.md`、`docs/新增资料补充知识库-操作手册.md`
 - 服务器：`root@47.82.104.63`，正式系统 `/opt/housekeeper`，数据库 `data/workstation.db`，
   原始 PDF 目录 `corpus/原始PDF`，systemd `housekeeper`
+
+---
+
+## 8. 本机补录执行结果（2026-12-30，已完成）
+
+> 在持有原始材料的本机按第 4、5 节核查并补齐。结论：**内容层缺口已补齐，检索层顺带修掉一个
+> 「省略系列名 + 后缀」的边界，全部验收通过。**
+
+### 8.1 两个磁盘的证据核查（只读）
+
+| 来源 | 实际内容 | 结论 |
+|---|---|---|
+| 移动硬盘 `F:\2024.02.21数据中心案例&词汇\aia\友扣稅\AIA 健康系列：AIA自願醫保尊耀計劃(AVPU)(附加契約)` | 5 个子目录、55 个文件：47 PDF + 7 mp4 + 1 html（產品内容.html） | **即用户截图中的目标目录**，PDF 92.9 MiB |
+| 本机硬盘 `D:\微盘资料\ZETO组文件盘\热销产品资料小册子\尊耀医疗险` | 5 个尊耀系列 PDF | 其中 3 个核心小册子/费率表与 F 盘目标目录按字节大小完全一致：`2,006,390`（2024年4月.pdf）、`450,521`（2025年7月 保費表）、`7,543,108`（推出「AIA自願醫保尊耀計劃」）；两盘交叉验证无遗漏 |
+
+**为什么没入库 / 没关联（证据链）**：
+
+- `data/pdf_manifest.json`：目标目录 47 个 PDF 中 **46 个有同名同大小镜像代表**；
+- `data/pdf_links.json` / `data/pdf_exact_links.json`：41 个镜像代表已关联 PDF、39 个有精确映射，但 `pdf_rel` 指向的是「愛伴航」「基本計劃」「尊耀明珠」等镜像目录，非目标目录；
+- `data/aia_extract_report.json`：目标路径 49 条为 **47 条 `deduped` + 2 条 `written`**，即文字已通过镜像副本入库，只有 2 篇「保單契約」被编码成 `AVPU)(附加契約)` 标题；
+- 叠加 `--only-linked` 只传已关联 PDF，目标目录的 PDF 原件路径从未上服务器。
+
+### 8.2 补录做法（不动现有 7,466 篇文档）
+
+新增两个可复现脚本：
+
+| 脚本 | 职责 |
+|---|---|
+| `scripts/supplement_folder.py` | 只读源目录 → 提取并 `redact_full` 脱敏 → 正文首行标注 `# 來源目錄：<pdf_rel>`（使 content_hash 与镜像文档可区分、可追溯，不篡改原文）→ 写出 `corpus/培训知识库/AIA_AVPU附加契約/<title>.md`，md 文件名即 `document.title`，`__` 编码 5 类子目录层级；输出完整映射报告 |
+| `scripts/sync_supplement.py` | 幂等同步 md/PDF 到服务器（按大小跳过）→ 服务器 `import_corpus` 增量入库 → 回读新 `doc_id` → 合并 `data/pdf_links.json` → `warm_pdf_index` 刷新快照与回退缓存 |
+
+实际产出：
+
+- 新语料 **47 篇 / 2,615 段**（5 类子目录：保單契約 29、產品小冊子 _ 宣傳單張 7、助銷配套 5、產品資料冊 _ 通告 5、產品内容 1），重复 0；
+- 目标目录 **47 个 PDF / 92.9 MiB 全部上传**（0 失败，含 1 篇无文字层扫描件原件，暂不关联）；
+- `data/pdf_links.json` **7,142 → 7,188 条**（+46，HTML 无 PDF）；`data/avpu_supplement.json` 保存逐条 `doc_id ↔ title ↔ md ↔ pdf_rel ↔ size` 映射；
+- 留档清单：`data/pdf_manifest_supplement.json`、`data/pdf_links_supplement.json`；日志 `.workbuddy/_avpu_sync_final.log`、`.workbuddy/_avpu_pdf_upload.log`。
+
+### 8.3 检索层边界修复
+
+补录后验收发现：`AIA自願醫保尊耀計劃(AVPU)(附加契約) 基本信息`（省略系列名 + 后缀）未触发目录定向召回，因为 `path_prefixes()` 只产出含系列名的累积前缀。
+
+- `app/rag/path_index.py`：额外产出「省略系列名」的产品级累积前缀；
+- `tests/test_path_recall.py`：新增锁定用例；服务器全量回归 **172 passed**，已部署并重启 `housekeeper`。
+
+### 8.4 验收结果（全部通过）
+
+| 验收项 | 结果 |
+|---|---|
+| 目录文档数 / 子目录覆盖 | **49 篇**（原 2 + 新 47），覆盖全部 5 类子目录；`has_pdf` 48/49（HTML 无 PDF） |
+| `AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)` | 目录 49 篇，Top10 目录命中 **10/10** |
+| 同上省略系列名 / 加「基本信息」后缀 | 目录 49 篇，Top10 均 **10/10** |
+| `AIA自願醫保尊耀計劃(AVPU)(基本計劃)` | 目录 28 篇，Top10 **10/10**，不串附加契約 |
+| 泛泛问题「AIA 健康系列有哪些产品分类」 | 不触发目录模式（0） |
+| HTTP `/api/kb/docs/{id}/pdf` 抽验 | 4 个补录 PDF 均 `200 application/pdf`，正文 `%PDF-`；HTML 文档正确返回 404（无原件） |
+| 服务状态 / 全量测试 | `housekeeper active`；`172 passed` |
+
+**已知边界**：`助銷配套/(2024年4月) Proposition全攻略 (繁體中文).pdf`（2,526,056 字节）为纯扫描件，本机未安装 `rapidocr_onnxruntime`，未做 OCR，因此原件已上传但暂未建立文档关联；后续可按 `scripts/ocr_scans.py` 补 OCR 后用 `data/avpu_supplement.json` 的 `skipped` 条目一键补关联。

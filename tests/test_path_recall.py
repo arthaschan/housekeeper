@@ -23,6 +23,7 @@ def test_path_prefixes_builds_hierarchy():
     pres = path_prefixes(title)
     assert pres[0] == "aia健康系列aia自愿医保尊耀计划avpu附加契约"
     assert "保单契约" in pres[1]
+    assert "aia自愿医保尊耀计划avpu附加契约" in pres
 
 
 def test_folder_query_prioritizes_original_documents(client):
@@ -66,6 +67,11 @@ def test_folder_query_prioritizes_original_documents(client):
         short = "AIA自願醫保尊耀計劃(AVPU)(附加契約)"
         m2 = match_folders(search_core(strip_fillers(short)))
         assert m2 is not None and rider["doc_id"] in m2.doc_ids and rider2["doc_id"] in m2.doc_ids
+        # 省略系列名且带「基本信息」后缀同样命中整目录，且不串到基本计划
+        with_info = "AIA自願醫保尊耀計劃(AVPU)(附加契約) 基本信息"
+        m3 = match_folders(search_core(strip_fillers(with_info)))
+        assert m3 is not None and rider["doc_id"] in m3.doc_ids and rider2["doc_id"] in m3.doc_ids
+        assert base["doc_id"] not in m3.doc_ids
         # 泛泛提问不应触发目录模式
         assert match_folders("AIA 医疗险理赔需要什么文件") is None
 

@@ -63,6 +63,16 @@ def path_prefixes(title: str, source_uri: str = "") -> list[str]:
         n = norm_path(acc)
         if 8 <= len(n) <= 80:
             prefixes.append(n)
+    # 同时产出「省略系列名」的产品级前缀：兼容「产品名 + 基本信息」这类
+    # 省略了 [AIA_健康系列] 又带问法后缀的输入（否则整段路径既不包含提问、
+    # 也不被提问包含，目录定向召回会漏掉）。
+    if len(parts) >= 2:
+        acc2 = ""
+        for p in parts[1:6]:
+            acc2 = f"{acc2}__{p}" if acc2 else p
+            n = norm_path(acc2)
+            if 8 <= len(n) <= 80 and n not in prefixes:
+                prefixes.append(n)
     return prefixes
 
 
