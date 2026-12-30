@@ -129,6 +129,16 @@ def match_folders(query: str) -> FolderMatch | None:
             if len(common) > best_len:
                 best_len, best_prefix = len(common), common
 
+    # 别名目录兜底：同一 PDF 的镜像目录在 title 里没有层级，按 md5 反查同内容 doc_id。
+    # 只在别名前缀更长（或真实标题未命中）时接管，保持原目录标题的精确优先级。
+    from app.rag import folder_alias  # 延迟导入，避免加载开销影响无别名环境
+
+    alias = folder_alias.match_alias(qn)
+    alias_docs: set[str] = set()
+    if alias and _ENTITY_RE.search(alias[0]) and len(alias[0]) >= best_len:
+        best_len, best_prefix = len(alias[0]), alias[0]
+        alias_docs = alias[1]
+
     # 至少 12 个规范字，且包含产品代号或产品/条款实体词，避免泛泛提问走目录模式
     if best_len < 12 or not _ENTITY_RE.search(best_prefix):
         return None
@@ -136,4 +146,5 @@ def match_folders(query: str) -> FolderMatch | None:
         did for did, pres in doc_prefixes.items()
         if any(best_prefix in p for p in pres)
     }
+    doc_ids |= alias_docs
     return FolderMatch(doc_ids=doc_ids, prefix=best_prefix, length=best_len) if doc_ids else None

@@ -292,6 +292,17 @@ class PdfIndex:
             fresh = self._refresh_if_older(snap, _FRESH_ON_MISS)
             if fresh is not snap:
                 hit = self._match_title(fresh, title)
+        if hit is None:
+            # 同内容原件回退：镜像目录的原件按 md5 去重后只传了一份代表路径
+            from app.rag import folder_alias
+
+            for md5 in folder_alias.doc_md5(doc_id):
+                rel = folder_alias.md5_pdf(md5)
+                if rel:
+                    cand = root / rel
+                    if cand.is_file():
+                        hit = cand
+                        break
         rel_out = hit.relative_to(root).as_posix() if hit else ""
         self._fallback_set(doc_id, rel_out)
         return hit
