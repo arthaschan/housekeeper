@@ -11,7 +11,7 @@
   --red-soft: #fdecef;
   --red-line: #f6c9d4;
   /* 中性色 · AIA Charcoal 体系 */
-  --ink: #294f51;
+  --ink: #22897c;
   --ink-2: #4e8789;
   --ink-3: #548e90;
   --line: #dde7e7;
@@ -855,7 +855,7 @@ table.tbl tr.clickable:hover td { background: #f7f9fa; }
   --red-2: #137c80;
   --red-soft: #ecfcfd;
   --red-line: #c8f6f8;
-  --ink: #1a5154;
+  --ink: #178376;
   --ink-2: #418b8f;
   --ink-3: #5eaaad;
   --line: #dcf1f2;
@@ -877,7 +877,7 @@ a:hover { color: var(--red); }
 }
 .login-art {
   position: absolute; inset: 0;
-  background: url('login-bg.jpg?v=4.8.5') right center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.8.6') right center / cover no-repeat;
   pointer-events: none; z-index: 0;
 }
 .login-topbar {
@@ -889,7 +889,7 @@ a:hover { color: var(--red); }
   height: 24px !important; width: auto; flex: none;
   filter: drop-shadow(0 1px 3px rgba(21, 135, 139, .14));
 }
-.login-topbar .brand-name { color: #184142; font-size: 14.5px; font-weight: 600; letter-spacing: .02em; }
+.login-topbar .brand-name { color: #1d7c6f; font-size: 14.5px; font-weight: 600; letter-spacing: .02em; }
 .login-topbar .brand-sub { color: #5ab5b9; opacity: 1; font-size: 10.5px; margin-top: 0; letter-spacing: .01em; }
 .login-stage {
   position: relative; z-index: 2;
@@ -918,7 +918,7 @@ a:hover { color: var(--red); }
 }
 .login-card > * { position: relative; z-index: 1; }
 .login-card-h { margin-bottom: 20px; }
-.login-card-h h2 { font-size: 25px; font-weight: 700; color: #133234; letter-spacing: .01em; }
+.login-card-h h2 { font-size: 25px; font-weight: 700; color: #1e7b70; letter-spacing: .01em; }
 .login-card-h p { margin-top: 6px; font-size: 12.5px; color: #6bb6b9; }
 .login-field { margin-top: 15px; }
 .login-field > span { font-size: 12px; color: #49989b; margin-bottom: 7px; }
@@ -933,7 +933,7 @@ a:hover { color: var(--red); }
   border: 1px solid rgba(255, 255, 255, .78);
   border-radius: 12px;
   background: rgba(255, 255, 255, .46);
-  color: #153839; font-size: 13.5px;
+  color: #1e7b6f; font-size: 13.5px;
   transition: border-color .18s, background .18s, box-shadow .18s;
 }
 .login-field input::placeholder { color: #93d1d4; }
@@ -983,7 +983,7 @@ a:hover { color: var(--red); }
   --red-2: #27a7a6;
   --red-soft: #f0fdfd;
   --red-line: #dbfbfb;
-  --ink: #276263;
+  --ink: #279b8b;
   --ink-2: #4b9697;
   --ink-3: #7bbbbd;
   --line: #e5f6f6;
@@ -1013,7 +1013,7 @@ a:hover { color: var(--red); }
   height: 24px; padding: 0; border: 0; border-radius: 0;
   background: transparent; box-shadow: none;
 }
-.app .sidebar .brand .brand-name { color: #215b5c; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.app .sidebar .brand .brand-name { color: #218e7f; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .app .sidebar .brand .brand-sub { color: #7abcbe; opacity: 1; font-size: 10px; }
 .app .nav-group { color: #96cfd0; }
 .app .nav a { color: #52a0a2; }
@@ -1029,7 +1029,7 @@ a:hover { color: var(--red); }
 .app .linkish { color: #69b8ba; }
 .app .linkish:hover { color: #21b7b6; }
 .app .topbar { background: rgba(255, 255, 255, .9); border-bottom-color: var(--line); }
-.app .topbar h1 { color: #215b5c; }
+.app .topbar h1 { color: #218e7f; }
 .app .card { border-radius: 16px; border-color: var(--line); box-shadow: var(--shadow); }
 .app .btn.primary { background: linear-gradient(90deg, #20d3d3, #21b7b7); border-color: transparent; }
 .app .badge.ok { color: #2f9e72; background: #e7f7f0; }
@@ -1041,7 +1041,7 @@ a:hover { color: var(--red); }
 .app .asst-av, .app .composer .send { background: linear-gradient(135deg, #20d3d3, #24b1b0); }
 .app .cx-sug { border-color: var(--line); background: #fbffff; }
 .app .cx-sug:hover { border-color: #c1f7f7; background: #f3fefe; }
-.app .cx-sug b { color: #2d6f71; }
+.app .cx-sug b { color: #29a393; }
 .app .cx-sug span { color: #6ab3b5; }
 /* 让工作台底部品牌横幅在首屏即可看到 */
 .page { padding-bottom: 18px; }
@@ -1091,7 +1091,7 @@ a:hover { color: var(--red); }
 .app .page { padding: 4px 0 12px; max-width: none; }
 .dw { max-width: 1460px; margin: 0 auto; padding: 16px 28px 6px; display: grid; gap: 14px; }
 .dw-hero { position: relative; padding: 4px 4px 2px; min-height: 118px; overflow: hidden; }
-.dw-hero-title { display: flex; align-items: center; gap: 11px; font-size: 26px; font-weight: 700; color: #1d5a5b; letter-spacing: .01em; }
+.dw-hero-title { display: flex; align-items: center; gap: 11px; font-size: 26px; font-weight: 700; color: #1b8d7e; letter-spacing: .01em; }
 .dw-hero-title i { width: 4px; height: 26px; border-radius: 3px; background: linear-gradient(180deg, #22dede, #22b8b8); }
 .dw-hero-sub { margin: 6px 0 0 15px; font-size: 14px; font-weight: 600; color: #1ec9c8; }
 .dw-hero-desc { margin: 7px 0 0 15px; font-size: 12px; color: #7dc0c1; }
@@ -1109,11 +1109,11 @@ a:hover { color: var(--red); }
 .dw-stat-ico.green { background: #e8f7ef; color: #2f9e72; }
 .dw-stat-ico.amber { background: #fff4e3; color: #d48a2c; }
 .dw-stat-ico.purple { background: #eefdfc; color: #28ada6; }
-.dw-stat-v { font-size: 22px; font-weight: 700; color: #215b5c; line-height: 1.2; }
+.dw-stat-v { font-size: 22px; font-weight: 700; color: #218e7f; line-height: 1.2; }
 .dw-stat-k { font-size: 12.5px; font-weight: 600; color: #3c8283; }
 .dw-stat-n { font-size: 10.5px; color: #8cc6c8; }
 .dw-card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.dw-h-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #215b5c; }
+.dw-h-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #218e7f; }
 .dw-bar { width: 3px; height: 14px; border-radius: 2px; background: #1ec8c8; display: inline-block; flex: none; }
 .dw-hints { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #8cc6c8; }
 .dw-hints b { color: #d5eced; font-weight: 400; }
@@ -1132,7 +1132,7 @@ a:hover { color: var(--red); }
 }
 .dw-search-input:focus-within { border-color: #2ddfe0; background: #fff; box-shadow: 0 0 0 3px rgba(30, 200, 200, .1); }
 .dw-search-input svg { width: 16px; height: 16px; fill: none; stroke: #8dcccd; stroke-width: 2; stroke-linecap: round; flex: none; }
-.dw-search-input input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 13px; color: #215b5c; }
+.dw-search-input input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 13px; color: #218e7f; }
 .dw-search-input input::placeholder { color: #9dd2d3; }
 .dw-filter {
   height: 42px; padding: 0 14px; border: 1px solid #e2f6f6; border-radius: 11px;
@@ -1166,7 +1166,7 @@ a:hover { color: var(--red); }
 .dw-tr.on { background: #f2fdfd; }
 .dw-fname { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .dw-fname > span { min-width: 0; }
-.dw-fname b { display: block; font-size: 12px; color: #235f61; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dw-fname b { display: block; font-size: 12px; color: #239687; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dw-fname em { display: block; font-size: 10.5px; font-style: normal; color: #94cbcd; margin-top: 1px; }
 .dw-ext {
   width: 25px; height: 25px; flex: none; border-radius: 6px; display: grid; place-items: center;
@@ -1181,7 +1181,7 @@ a:hover { color: var(--red); }
 .dw-status.danger { background: #fdecef; color: #d31145; }
 .dw-status.info { background: #f0fdfd; color: #1ec8c8; }
 .dw-chat-area { margin-top: 14px; border-top: 1px solid #edfafa; padding-top: 12px; }
-.dw-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: #215b5c; }
+.dw-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: #218e7f; }
 .dw-log { max-height: 280px; overflow-y: auto; padding: 6px 2px 0; }
 .dw-empty { padding: 4px 0; }
 .dw-empty p { font-size: 12px; color: #7bbbbd; }
@@ -1189,11 +1189,11 @@ a:hover { color: var(--red); }
 .dw-empty .cx-sugs { margin-top: 10px; }
 .dw-empty .cx-sug { padding: 8px 10px; }
 .dw-p-file { display: flex; align-items: center; gap: 10px; padding: 4px 0 2px; }
-.dw-p-file b { display: block; font-size: 13px; color: #215b5c; font-weight: 600; }
+.dw-p-file b { display: block; font-size: 13px; color: #218e7f; font-weight: 600; }
 .dw-p-file em { display: block; font-size: 10.5px; font-style: normal; color: #94cbcd; margin-top: 2px; }
 .dw-p-tabs { display: flex; gap: 18px; border-bottom: 1px solid #edfafa; margin: 14px 0 12px; }
 .dw-p-tabs span { font-size: 12px; color: #8cc6c8; padding-bottom: 8px; }
-.dw-p-tabs span.on { color: #215b5c; font-weight: 600; border-bottom: 2px solid #1ec8c8; }
+.dw-p-tabs span.on { color: #218e7f; font-weight: 600; border-bottom: 2px solid #1ec8c8; }
 .dw-p-body { font-size: 12px; line-height: 1.85; color: #3c8283; }
 .dw-p-meta { margin-top: 10px; font-size: 10.5px; color: #8cc6c8; }
 .dw-steps { display: flex; justify-content: space-between; position: relative; margin-top: 20px; padding-top: 4px; }
@@ -1207,7 +1207,7 @@ a:hover { color: var(--red); }
 .dw-mini-list { margin-top: 8px; }
 .dw-mini-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 .dw-mini-row .dw-ext { width: 22px; height: 22px; font-size: 10px; }
-.dw-mini-row b { display: block; font-size: 11.5px; color: #2e6f71; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dw-mini-row b { display: block; font-size: 11.5px; color: #29a393; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dw-mini-row em { display: block; font-size: 10px; font-style: normal; color: #94cbcd; }
 .dw-mini-row > div { min-width: 0; }
 .dw-hot { margin-top: 6px; }
@@ -1222,16 +1222,16 @@ a:hover { color: var(--red); }
   display: grid; place-items: center; text-align: center;
 }
 .dw-donut::before { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: #fff; }
-.dw-donut span { position: relative; z-index: 1; display: block; font-size: 18px; font-weight: 700; color: #215b5c; }
+.dw-donut span { position: relative; z-index: 1; display: block; font-size: 18px; font-weight: 700; color: #218e7f; }
 .dw-donut em { position: relative; z-index: 1; display: block; font-size: 9px; font-style: normal; color: #8cc6c8; }
 .dw-legend { font-size: 10.5px; color: #6bb3b5; display: grid; gap: 6px; }
 .dw-legend > div { display: flex; align-items: center; gap: 6px; }
-.dw-legend b { margin-left: auto; color: #2e6f71; }
+.dw-legend b { margin-left: auto; color: #29a393; }
 .dw-legend .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .dw-legend .dot.ok { background: #2fa36b; } .dw-legend .dot.warn { background: #f5c163; } .dw-legend .dot.info { background: #33e0e1; }
 .dw-todo { margin-top: 8px; }
 .dw-todo-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #f0fafa; }
-.dw-todo-row b { display: block; font-size: 11.5px; color: #2e6f71; font-weight: 500; }
+.dw-todo-row b { display: block; font-size: 11.5px; color: #29a393; font-weight: 500; }
 .dw-todo-row em { display: block; font-size: 10px; font-style: normal; color: #94cbcd; margin-top: 2px; }
 
 @media (max-width: 1180px) {
@@ -1257,7 +1257,7 @@ a:hover { color: var(--red); }
 }
 .app .wb-chat-h h2 {
   position: relative; padding-left: 12px;
-  font-size: 16px; font-weight: 700; color: #215b5c;
+  font-size: 16px; font-weight: 700; color: #218e7f;
 }
 .app .wb-chat-h h2::before {
   content: ""; position: absolute; left: 0; top: 2px; bottom: 2px;
@@ -1265,10 +1265,10 @@ a:hover { color: var(--red); }
 }
 .app .wb-chat-h .sub { color: #7bbbbd; }
 .app .wb-side .card-h { padding: 13px 16px 11px; }
-.app .wb-side .card-h h2 { font-size: 13.5px; color: #215b5c; }
+.app .wb-side .card-h h2 { font-size: 13.5px; color: #218e7f; }
 .app .wb-side .card-h .sub { color: #8cc6c8; }
 .app .cx-empty { padding: 26px 20px 12px; }
-.app .cx-empty h3 { font-size: 21px; color: #215b5c; font-weight: 700; }
+.app .cx-empty h3 { font-size: 21px; color: #218e7f; font-weight: 700; }
 .app .cx-empty p { color: #6bb3b5; }
 .app .cx-sug {
   padding: 12px 14px; border-radius: 12px;
@@ -1276,7 +1276,7 @@ a:hover { color: var(--red); }
   transition: border-color .16s, background .16s, transform .16s;
 }
 .app .cx-sug:hover { border-color: #b5f4f4; background: #f3fefe; transform: translateY(-1px); }
-.app .cx-sug b { font-size: 12.5px; color: #276769; }
+.app .cx-sug b { font-size: 12.5px; color: #28a292; }
 .app .cx-sug span { font-size: 11.5px; color: #7bbbbd; }
 .app .composer {
   border-radius: 12px; border-color: #dff6f6;
@@ -1532,7 +1532,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
   background: #fbf9f5;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.8.5') right center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.8.6') right center / cover no-repeat;
 }
 .login-topbar .brand-name { color: #5a3c2c; }
 .login-topbar .brand-mark.lg .logo,
@@ -1547,15 +1547,15 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
     0 28px 70px -24px rgba(50, 160, 149, .26),
     inset 0 1px 0 rgba(255, 255, 255, .95);
 }
-.login-card-h h2 { color: #255451; }
+.login-card-h h2 { color: #228877; }
 .login-card-h p { color: #4d837e; }
-.login-field > span { color: #336460; }
+.login-field > span { color: #29a38f; }
 .login-field .input-icon > svg,
 .login-field .eye svg { stroke: #62a9a3; }
 .login-field input {
   border: 1px solid #d3e6e4;
   background: rgba(255, 255, 255, .82);
-  color: #255451;
+  color: #228877;
 }
 .login-field input::placeholder { color: #7fb3af; }
 .login-field input:focus {
@@ -1576,7 +1576,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
   --red-2: #1f544f;
   --red-soft: #e8f7f6;
   --red-line: #beebe7;
-  --ink: #255451;
+  --ink: #228877;
   --ink-2: #457f7a;
   --ink-3: #6caba7;
   --line: #d9e8e7;
@@ -1595,7 +1595,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=4.8.5') right bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.8.6') right bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   opacity: .88;
@@ -1605,7 +1605,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
   background: linear-gradient(180deg, #fbf8f2 0%, #f5efe4 100%);
   color: var(--ink);
 }
-.app .sidebar .brand .brand-name { color: #255451; }
+.app .sidebar .brand .brand-name { color: #228877; }
 .app .sidebar .brand .brand-sub { color: #7cb1ab; }
 .app .nav-group { color: #87bcb7; }
 .app .nav a { color: #4d837e; }
@@ -1617,7 +1617,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
 }
 .app .nav a .count { background: #e3f4f2; color: #32a095; }
 .app .topbar { background: rgba(255, 253, 248, .90); border-bottom-color: #e7dccb; }
-.app .topbar h1 { color: #255451; }
+.app .topbar h1 { color: #228877; }
 .app .btn.primary { background: linear-gradient(90deg, #3ab8ac, #23605a); border-color: transparent; }
 .app .card-ico.blue { background: #e8f7f6; color: #32a095; }
 .app .card-ico.amber { background: #f8f0df; color: #b5862c; }
@@ -1671,7 +1671,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar {
   background:
     linear-gradient(180deg, rgba(251, 248, 242, .98) 0%, rgba(251, 248, 242, .94) 36%, rgba(251, 248, 242, .48) 66%, rgba(251, 248, 242, .04) 100%),
-    url('workbench-corner.jpg?v=4.8.5') center bottom / 100% auto no-repeat,
+    url('workbench-corner.jpg?v=4.8.6') center bottom / 100% auto no-repeat,
     linear-gradient(180deg, #fbf8f2, #f5efe4);
 }
 .app .side-foot {
@@ -1691,7 +1691,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner.jpg?v=4.8.5') center bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.8.6') center bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   pointer-events: none;
@@ -1706,7 +1706,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 27%;
   bottom: 13%;
-  background: url('workbench-corner.jpg?v=4.8.5') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner.jpg?v=4.8.6') center bottom / 100% auto no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
 }
@@ -1724,7 +1724,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner-soft.png?v=4.8.5') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') center bottom / 100% auto no-repeat;
   pointer-events: none;
 }
 .app .sidebar > * { position: relative; z-index: 1; }
@@ -1756,7 +1756,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 6%;
   left: -9%;
   right: -9%;
-  background: url('workbench-corner-soft.png?v=4.8.5') center bottom / 118% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') center bottom / 118% auto no-repeat;
 }
 .app .topbar {
   background: linear-gradient(90deg, rgba(255, 253, 248, .96), rgba(250, 245, 235, .92));
@@ -1774,7 +1774,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   box-shadow: 0 14px 32px -12px rgba(50, 160, 149, .55), 0 0 0 6px rgba(201, 164, 76, .10), inset 0 1px 0 rgba(255, 255, 255, .30);
 }
 .app .cx-empty { padding: 34px 24px 18px; }
-.app .cx-empty h3 { font-size: 25px; font-weight: 700; color: #255451; letter-spacing: -.015em; margin-top: 14px; }
+.app .cx-empty h3 { font-size: 25px; font-weight: 700; color: #228877; letter-spacing: -.015em; margin-top: 14px; }
 .app .cx-empty p { font-size: 13.5px; color: #4d837e; line-height: 1.9; }
 .app .cx-sug {
   padding: 12px 14px;
@@ -1785,7 +1785,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   background: rgba(255, 253, 249, .82);
   border-color: rgba(77, 199, 187, .38);
 }
-.app .cx-sug b { color: #255451; font-size: 13px; }
+.app .cx-sug b { color: #228877; font-size: 13px; }
 .app .cx-sug span { color: #599792; }
 .app .wb-chat,
 .app .wb-side .card {
@@ -1801,7 +1801,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 5%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.8.5') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right bottom / 108% auto no-repeat;
 }
 .app .cx-empty { padding: 26px 20px 12px; }
 .app .cx-empty h3 { font-size: 22px; margin-top: 12px; }
@@ -1815,7 +1815,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 4%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.8.5') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') center bottom / 100% auto no-repeat;
 }
 
 /* ==================== v4.1.4 封面对话框透明玻璃，呼应封面玻璃面板 ==================== */
@@ -1837,26 +1837,26 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 }
 .login .login-card .login-field > span,
 .login .login-card-h h2,
-.login .login-card-h p { color: #1f4846 !important; }
+.login .login-card-h p { color: #1f7a6c !important; }
 .login .login-card .login-field input::placeholder { color: #518a86 !important; }
 
 /* ==================== v4.1.5 毛笔适度放大突出，完整不裁切 ==================== */
 .app .sidebar::before {
   top: 22%;
   bottom: 4%;
-  background: url('workbench-corner-soft.png?v=4.8.5') right bottom / 112% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right bottom / 112% auto no-repeat;
 }
 
 /* ==================== v4.1.6 终稿：笔杆留边 + 玻璃高光呼应 + 链接对比 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.5') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right bottom / 108% auto no-repeat;
 }
 .login .login-card {
   background:
     linear-gradient(115deg, rgba(255, 255, 255, .24) 0%, transparent 36%, transparent 74%, rgba(255, 255, 255, .14) 100%),
     linear-gradient(155deg, rgba(255, 255, 255, .34) 0%, rgba(229, 251, 252, .18) 100%) !important;
 }
-.login .forgot { color: #23605a !important; }
+.login .forgot { color: #239480 !important; }
 
 /* ==================== v4.1.7 登录卡再通透一档，清晰透出封面背景 ==================== */
 .login .login-card {
@@ -1879,36 +1879,36 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   border-color: rgba(255, 255, 255, .58) !important;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  color: #153b3c !important;
+  color: #1c7d70 !important;
 }
 .login .login-card-h h2,
 .login .login-card-h p,
 .login .login-card .login-field > span {
-  color: #183e3f !important;
+  color: #1f7a6e !important;
   text-shadow: 0 1px 8px rgba(255, 255, 255, .55);
 }
 .login .login-card .login-field input::placeholder { color: #3f7576 !important; }
-.login .login-card .forgot { color: #144944 !important; text-shadow: 0 1px 6px rgba(255, 255, 255, .8); }
+.login .login-card .forgot { color: #138672 !important; text-shadow: 0 1px 6px rgba(255, 255, 255, .8); }
 
 /* ==================== v4.1.8 侧栏水彩整体上移，底部留白更舒展 ==================== */
 .app .sidebar::before {
   top: 16%;
   bottom: 11%;
-  background: url('workbench-corner-soft.png?v=4.8.5') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right bottom / 108% auto no-repeat;
 }
 
 /* ==================== v4.2.0 完整毛笔清晰显示，不裁笔杆 ==================== */
 .app .sidebar::before {
   -webkit-mask-image: none !important;
   mask-image: none !important;
-  background: url('workbench-corner-soft.png?v=4.8.5') right 8px bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right 8px bottom / 100% auto no-repeat;
 }
 
 /* ==================== v4.3.0 图片放大 + 毛笔靠边 + 内容上移 + 对话框不透明实底 ==================== */
 .app .sidebar::before {
   top: 8%;
   bottom: 6%;
-  background: url('workbench-corner-soft.png?v=4.8.5') right 0 bottom 46px / 114% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right 0 bottom 46px / 114% auto no-repeat;
 }
 .app .wb-chat,
 .app .wb-side .card {
@@ -1928,7 +1928,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 
 /* ==================== v4.4.1 侧栏换香港插画 + 保留完整毛笔，右下角不放图 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.5') right 0 bottom 46px / 114% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right 0 bottom 46px / 114% auto no-repeat;
 }
 .app .main::before { display: none !important; }
 
@@ -1936,23 +1936,23 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 6%;
   bottom: 4%;
-  background: url('workbench-corner-soft.png?v=4.8.5') right 0 bottom 74px / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right 0 bottom 74px / 108% auto no-repeat;
 }
 
 /* ==================== v4.4.3 香港插画精致化：完整入画、柔和投影、上移 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.5') right 8px bottom 118px / calc(100% - 16px) auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right 8px bottom 118px / calc(100% - 16px) auto no-repeat;
   filter: drop-shadow(0 10px 18px rgba(50, 160, 149, .12));
 }
 
 /* ==================== v4.4.4 空缺补齐 + 图片左右靠边 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.5') right 0 bottom 118px / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right 0 bottom 118px / 100% auto no-repeat;
 }
 
 /* ==================== v4.4.5 侧栏插画下移；v4.6.6 换上海外滩并收进菜单下方不压字 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.5') right 0 bottom 92px / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.6') right 0 bottom 92px / 100% auto no-repeat;
 }
 
 /* ==================== v4.4.6 对话框调成透明玻璃质感 ==================== */
@@ -1990,7 +1990,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   height: min(60vh, 520px);
   z-index: 0;
   pointer-events: none;
-  background: url('proposal-hk-bg.jpg?v=4.8.5') right bottom / cover no-repeat;
+  background: url('proposal-hk-bg.jpg?v=4.8.6') right bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
 }
@@ -2006,7 +2006,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   --red-2: #46a29b;
   --red-soft: #f0f8f7;
   --red-line: #dfeeed;
-  --ink: #335d5e;
+  --ink: #29a292;
   --ink-2: #5a9495;
   --ink-3: #8bb8ba;
   --line: #e8eeee;
@@ -2028,7 +2028,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   filter: saturate(.94) brightness(1.02) drop-shadow(0 8px 14px rgba(82, 148, 145, .10));
 }
-.app .sidebar .brand .brand-name { color: #335d5e; }
+.app .sidebar .brand .brand-name { color: #29a292; }
 .app .sidebar .brand .brand-sub { color: #98c0c1; }
 .app .nav-group { color: #a1c5c6; }
 .app .nav a { color: #5a9495; }
@@ -2044,7 +2044,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   background: rgba(255, 255, 255, .86);
   border-bottom: 1px solid #ecf0f0;
 }
-.app .topbar h1 { color: #335d5e; }
+.app .topbar h1 { color: #29a292; }
 .app .btn.primary,
 .app .wb-chat .composer .send {
   background: linear-gradient(135deg, #72c8c2 0%, #59b9b3 100%);
@@ -2075,9 +2075,9 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   background: rgba(255, 255, 255, .76) !important;
   border-color: #c9ecea !important;
 }
-.app .cx-empty h3 { color: #335d5e; }
+.app .cx-empty h3 { color: #29a292; }
 .app .cx-empty p { color: #5a9495; }
-.app .cx-sug b { color: #335d5e; }
+.app .cx-sug b { color: #29a292; }
 .app .cx-sug span { color: #7aadae; }
 .app .wb-chat .composer {
   background: linear-gradient(90deg, #f3f8f8, #faf8f4);
@@ -2113,7 +2113,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 /* ==================== v4.4.9 AI 助手换标：云 → AI 玻璃质感标识 ==================== */
 .asst-av,
 .app .asst-av {
-  background: url('ai-avatar.png?v=4.8.5') center / cover no-repeat !important;
+  background: url('ai-avatar.png?v=4.8.6') center / cover no-repeat !important;
   color: transparent !important;
   font-size: 0 !important;
   box-shadow: none !important;
@@ -2137,7 +2137,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   z-index: 0;
   pointer-events: none;
   opacity: .78;
-  background: url('proposal-hk-bg.jpg?v=4.8.5') right bottom / cover no-repeat;
+  background: url('proposal-hk-bg.jpg?v=4.8.6') right bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
 }
@@ -2150,7 +2150,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 /* ==================== v4.6.6 矮窗口回落：避免上海图塔尖压到「系统设置」 ==================== */
 @media (max-height: 820px) {
   .app .sidebar::before {
-    background: url('workbench-corner-soft.png?v=4.8.5') right 0 bottom 94px / 85% auto no-repeat;
+    background: url('workbench-corner-soft.png?v=4.8.6') right 0 bottom 94px / 85% auto no-repeat;
   }
 }
 
@@ -2208,7 +2208,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   aspect-ratio: 2 / 3;
   background:
     linear-gradient(90deg, rgba(72, 48, 30, .22) 0%, rgba(72, 48, 30, .08) 2.4%, rgba(72, 48, 30, 0) 9%),
-    url('login-bg.jpg?v=4.8.5') right center / cover no-repeat !important;
+    url('login-bg.jpg?v=4.8.6') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 3.2%);
   mask-image: linear-gradient(90deg, transparent 0, #000 3.2%);
   filter: drop-shadow(-18px 0 34px rgba(70, 45, 25, .22));
@@ -2221,7 +2221,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
     linear-gradient(115deg, #f4eee3 0%, #ebe1d3 48%, #e2d4c6 100%) !important;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.8.5') right center / cover no-repeat !important;
+  background: url('login-bg.jpg?v=4.8.6') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .22) 7%, rgba(0, 0, 0, .62) 16%, #000 27%);
   mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .22) 7%, rgba(0, 0, 0, .62) 16%, #000 27%);
   filter: none;
@@ -2271,7 +2271,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   top: 38%;
   left: 0; right: 0;
   bottom: 86px;
-  background: url('workbench-corner-soft.png?v=4.8.5') center bottom / 116% auto no-repeat !important;
+  background: url('workbench-corner-soft.png?v=4.8.6') center bottom / 116% auto no-repeat !important;
   -webkit-mask-image: none !important;
   mask-image: none !important;
   filter: saturate(.98) brightness(1.02) drop-shadow(0 10px 16px rgba(65, 125, 122, .16)) !important;
@@ -2279,7 +2279,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 @media (max-height: 820px) {
   .app .sidebar::before {
     bottom: 80px;
-    background: url('workbench-corner-soft.png?v=4.8.5') center bottom / 108% auto no-repeat !important;
+    background: url('workbench-corner-soft.png?v=4.8.6') center bottom / 108% auto no-repeat !important;
   }
 }
 .app .wb-chat,
@@ -2323,7 +2323,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 }
 .login-art {
   aspect-ratio: 1001 / 1572;
-  background: url('login-bg.jpg?v=4.8.5') right center / cover no-repeat !important;
+  background: url('login-bg.jpg?v=4.8.6') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .06) 5%, rgba(0, 0, 0, .24) 11%, rgba(0, 0, 0, .55) 17%, rgba(0, 0, 0, .84) 23%, #000 30%);
   mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .06) 5%, rgba(0, 0, 0, .24) 11%, rgba(0, 0, 0, .55) 17%, rgba(0, 0, 0, .84) 23%, #000 30%);
   filter: none;
@@ -2357,7 +2357,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   width: auto !important;
   height: min(64vh, 540px) !important;
   z-index: -1 !important;
-  background: url('proposal-hk-bg.jpg?v=4.8.5') right bottom / cover no-repeat !important;
+  background: url('proposal-hk-bg.jpg?v=4.8.6') right bottom / cover no-repeat !important;
   -webkit-mask-image:
     linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .10) 4%, rgba(0, 0, 0, .42) 10%, rgba(0, 0, 0, .78) 17%, rgba(0, 0, 0, .95) 24%, #000 30%),
     linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .12) 4%, rgba(0, 0, 0, .46) 10%, rgba(0, 0, 0, .82) 17%, rgba(0, 0, 0, .96) 24%, #000 30%);
@@ -2391,13 +2391,13 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 }
 .intel-digest-h {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  font-size: 15px; font-weight: 700; color: #10686a; margin-bottom: 10px;
+  font-size: 15px; font-weight: 700; color: #139887; margin-bottom: 10px;
 }
 .intel-digest-h .tiny { font-weight: 400; margin-left: auto; }
-.intel-digest-star { color: #158d90; font-size: 16px; }
+.intel-digest-star { color: #16b6a1; font-size: 16px; }
 .intel-digest-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
-.intel-digest-list li { font-size: 13px; line-height: 1.65; color: #27787b; }
-.intel-digest-list li b { color: #0d3637; margin-right: 6px; }
+.intel-digest-list li { font-size: 13px; line-height: 1.65; color: #20ac9a; }
+.intel-digest-list li b { color: #118879; margin-right: 6px; }
 .zp-modal-b { max-height: 62vh; overflow: auto; display: flex; justify-content: center; background: #eefbfb; }
 .zp-preview { width: 100%; overflow: hidden; }
 .zp-modal-f { flex-wrap: wrap; gap: 8px; }
@@ -2415,7 +2415,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 }
 .zp-tools label { display: inline-flex; align-items: center; gap: 6px; }
 .zp-tools input[type="date"], .zp-tools select {
-  font: inherit; color: #194445; padding: 4px 7px; border: 1px solid #cdf2f3;
+  font: inherit; color: #1d7c6f; padding: 4px 7px; border: 1px solid #cdf2f3;
   border-radius: 6px; background: #fff;
 }
 .zp-tools .sep { opacity: .6; }
@@ -2546,7 +2546,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
   backdrop-filter: blur(16px) saturate(1.30) !important;
 }
 
-/* ==================== v4.8.5 侧栏品牌（logo + Zeto工作智能体）调大 ==================== */
+/* ==================== v4.8.6 侧栏品牌（logo + Zeto工作智能体）调大 ==================== */
 .app .sidebar .brand { padding: 18px 16px 16px; }
 .app .sidebar .brand-mark { gap: 10px; }
 .app .sidebar .logo { height: 34px; }
