@@ -1148,7 +1148,7 @@ async function pageKb(force = false) {
       ${kpi({ cls: 'green', icon: 'clock', label: '最近更新', value: latest ? esc(fmtDateCN(latest)) : '—', small: true })}
     </div>` : ''}
 
-    <div class="kb-grid">
+    <div class="kb-grid${manage ? '' : ' solo'}">
       <section class="card">
         <div class="card-h"><h2>资料目录</h2><span class="sub">按原始网盘文件夹分类，逐层点开 · 点开 PDF 时才按需加载</span>
           <div class="spacer"></div>
