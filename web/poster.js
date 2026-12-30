@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const LOGO_SRC = 'logo.png?v=4.8.1';
+  const LOGO_SRC = 'logo.png?v=4.8.2';
   let logoDataUri = '';
   // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
   async function ensureLogo() {
@@ -149,7 +149,7 @@
     const o = opts || {};
     const all = o.items || parsed.items || [];
     const limit = o.limit === 'all' ? 999 : (Number(o.limit) || 4);
-    const compact = o.compact !== false;
+    const compact = o.compact === true;
     const items = all.slice(0, limit);
     const hi = highlightsOf({ items }, 4);
     let datePill = '';
@@ -169,7 +169,7 @@
       box-shadow:0 2px 10px rgba(11,120,100,.09)}
     .zp-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
     .zp-mark{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#0e9e8c}
-    .zp-mark .zp-logo{height:44px;width:auto;display:block;flex:none}
+    .zp-mark .zp-logo{height:28px;width:auto;display:block;flex:none}
     .zp-mark i{display:inline-block;width:8px;height:8px;border-radius:2px;background:#0e9e8c;transform:rotate(45deg)}
     .zp-org{font-size:13px;color:#5b8780;text-align:right;line-height:1.5}
     .zp-title{position:relative;z-index:2;margin:14px 0 6px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#0b3c3a}
@@ -198,7 +198,7 @@
     .zp-empty{padding:60px 20px;text-align:center;color:#73a09a;font-size:14px}
   </style>
   <div class="zp-head">
-    <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}</div>
+    <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}Zeto</div>
       <div class="zp-org">洞察全球变化 · 把握财富未来<br>Zeto工作智能体</div></div>
     <div class="zp-title"><em>Zeto</em>时事资讯周报</div>
     <div class="zp-slogan">监管 · 金融 · 科技</div>
@@ -294,10 +294,10 @@
         <span class="sep">至</span>
         <label><input type="date" id="zpTo" value="${defTo}"></label>
         <label>条数 <select id="zpLimit">
-          <option value="3">3 条</option><option value="4" selected>4 条</option>
-          <option value="6">6 条</option><option value="12">12 条</option><option value="all">全部</option>
+          <option value="3">3 条</option><option value="4">4 条</option>
+          <option value="6">6 条</option><option value="12" selected>12 条</option><option value="all">全部</option>
         </select></label>
-        <label class="zp-check"><input type="checkbox" id="zpCompact" checked> 精简朋友圈版（标题＋关键信号）</label>
+        <label class="zp-check"><input type="checkbox" id="zpCompact"> 精简朋友圈版（仅标题＋关键信号）</label>
       </div>
       <div class="modal-b zp-modal-b"><div class="zp-preview" id="zpPreview"></div></div>
       <div class="modal-f zp-modal-f">
