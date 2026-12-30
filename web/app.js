@@ -2770,10 +2770,18 @@ function boot() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#userName').textContent = S.user.name;
-  const roleName = S.user.role_name || '';
-  const userTitle = S.user.title || '';
-  $('#userRole').textContent = (userTitle && userTitle !== roleName)
-    ? roleName + ' · ' + userTitle : roleName;
+  // 角色名与职位可能重复（如「秘书」+「秘书（助理）」）：互相包含时只留更完整的那个
+  const roleName = String(S.user.role_name || '').trim();
+  const userTitle = String(S.user.title || '').trim();
+  let roleText = roleName;
+  if (userTitle && userTitle !== roleName) {
+    const dup = (userTitle.includes(roleName) || roleName.includes(userTitle));
+    roleText = dup ? (userTitle.length >= roleName.length ? userTitle : roleName)
+      : (roleName ? roleName + ' · ' + userTitle : userTitle);
+  } else if (!roleText) {
+    roleText = userTitle;
+  }
+  $('#userRole').textContent = roleText;
   $('#userAvatar').textContent = S.user.name.slice(0, 1);
   $('#todayChip').textContent = `${fmtDateCN(fmtDay(new Date()))} 周${WEEK[new Date().getDay()]}`;
   wireUserMenu();
