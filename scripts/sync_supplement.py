@@ -178,12 +178,13 @@ def main() -> int:
     md_jobs = [(ROOT / d["md_rel"], f"{REMOTE_BASE}/corpus/培训知识库/{cat}/{Path(d['md_rel']).name}")
                for d in docs]
     # 无文字层的扫描件也把原件传上去（暂不建文档/不关联，留待补 OCR 后一键关联）
-    pdf_entries = [(d["src_rel"], d["pdf_rel"]) for d in docs if d["source"] == "pdf"] + [
-        (x["src_rel"], x["pdf_rel"]) for x in rep.get("skipped", [])
+    pdf_entries = [(d, d["src_rel"], d["pdf_rel"]) for d in docs if d["source"] == "pdf"] + [
+        (x, x["src_rel"], x["pdf_rel"]) for x in rep.get("skipped", [])
         if x["pdf_rel"].lower().endswith(".pdf")
     ]
-    pdf_jobs = [(Path(rep["src"]) / src_rel, f"{REMOTE_BASE}/corpus/原始PDF/{pdf_rel}")
-                for src_rel, pdf_rel in pdf_entries]
+    pdf_jobs = [(Path(item.get("src_abs") or (Path(rep["src"]) / src_rel)),
+                 f"{REMOTE_BASE}/corpus/原始PDF/{pdf_rel}")
+                for item, src_rel, pdf_rel in pdf_entries]
 
     if "md" in steps:
         upload_batch(args.host, args.user, password, md_jobs, args.workers, "md")

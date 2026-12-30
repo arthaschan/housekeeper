@@ -11,25 +11,13 @@
 from __future__ import annotations
 
 import json
-import re
 import time
-import unicodedata
 
 from app import config
-from app.rag.zh import normalize_for_match
+from app.rag.path_index import norm_path
 
-_KEEP_RE = re.compile(r"[^a-z0-9\u4e00-\u9fff]+")
 _CACHE_TTL = 60.0
 _cache: tuple[float, tuple[int, int] | None, dict] = (0.0, None, {})
-
-
-def norm_path(text: str) -> str:
-    """与 app.rag.path_index.norm_path 保持同一规范化口径。"""
-    if not text:
-        return ""
-    s = unicodedata.normalize("NFKC", text)
-    s = normalize_for_match(s)
-    return _KEEP_RE.sub("", s.lower())
 
 
 def invalidate() -> None:
@@ -54,18 +42,29 @@ def load() -> dict:
         return {}
     if not isinstance(loaded, dict):
         return {}
+    # 索引可能由未装繁简转换包的机器生成（保留繁体）；按当前运行环境口径
+    # 重新归一化目录前缀，保证服务器（简体）与本机都能命中。
+    for d in loaded.get("dirs", []):
+        normalized = []
+        for pref in d.get("prefixes", []):
+            n = norm_path(pref)
+            if n and n not in normalized:
+                normalized.append(n)
+        d["prefixes"] = normalized
+        d["tokens"] = [t for t in (norm_path(x) for x in d.get("tokens") or []) if t]
     _cache = (time.time(), sig, loaded)
     return loaded
 
 
-def match_alias(qn: str) -> tuple[str, set[str]] | None:
-    """按规范化提问匹配别名目录，返回 (最长命中前缀, doc_id 集合)。"""
+def match_alias(qn: str) -> tuple[str, set[str], list[str]] | None:
+    """按规范化提问匹配别名目录，返回 (最长命中前缀, doc_id 集合, 产品区分词)。"""
     if len(qn) < 8:
         return None
     data = load()
     best_len = 0
     best_prefix = ""
     best_docs: set[str] = set()
+    best_tokens: list[str] = []
     for d in data.get("dirs", []):
         docs = d.get("doc_ids") or []
         if not docs:
@@ -80,9 +79,13 @@ def match_alias(qn: str) -> tuple[str, set[str]] | None:
             if len(common) > best_len:
                 best_len, best_prefix = len(common), common
                 best_docs = set(docs)
+                best_tokens = list(d.get("tokens") or [])
             elif len(common) == best_len and common == best_prefix:
                 best_docs.update(docs)
-    return (best_prefix, best_docs) if best_len >= 12 else None
+                for t in d.get("tokens") or []:
+                    if t not in best_tokens:
+                        best_tokens.append(t)
+    return (best_prefix, best_docs, best_tokens) if best_len >= 12 else None
 
 
 def doc_md5(doc_id: str) -> list[str]:

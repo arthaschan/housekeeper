@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.db import q
 from app.rag.zh import normalize_for_match
@@ -97,6 +97,8 @@ class FolderMatch:
     doc_ids: set[str]
     prefix: str
     length: int
+    #: 别名目录兜底时的产品区分词，供检索层把产品专属资料排在通用条款之前
+    alias_tokens: list[str] = field(default_factory=list)
 
 
 def match_folders(query: str) -> FolderMatch | None:
@@ -129,22 +131,20 @@ def match_folders(query: str) -> FolderMatch | None:
             if len(common) > best_len:
                 best_len, best_prefix = len(common), common
 
-    # 别名目录兜底：同一 PDF 的镜像目录在 title 里没有层级，按 md5 反查同内容 doc_id。
-    # 只在别名前缀更长（或真实标题未命中）时接管，保持原目录标题的精确优先级。
-    from app.rag import folder_alias  # 延迟导入，避免加载开销影响无别名环境
-
-    alias = folder_alias.match_alias(qn)
-    alias_docs: set[str] = set()
-    if alias and _ENTITY_RE.search(alias[0]) and len(alias[0]) >= best_len:
-        best_len, best_prefix = len(alias[0]), alias[0]
-        alias_docs = alias[1]
-
     # 至少 12 个规范字，且包含产品代号或产品/条款实体词，避免泛泛提问走目录模式
     if best_len < 12 or not _ENTITY_RE.search(best_prefix):
+        # 真实目录标题完全没有归属时，才启用镜像目录别名兜底；
+        # 已存在精确目录标题的产品不引入别名集合，避免通用条款文档混入。
+        from app.rag import folder_alias  # 延迟导入，避免加载开销影响无别名环境
+
+        alias = folder_alias.match_alias(qn)
+        if alias and len(alias[0]) >= 12 and _ENTITY_RE.search(alias[0]):
+            return (FolderMatch(doc_ids=alias[1], prefix=alias[0],
+                                length=len(alias[0]), alias_tokens=alias[2])
+                    if alias[1] else None)
         return None
     doc_ids = {
         did for did, pres in doc_prefixes.items()
         if any(best_prefix in p for p in pres)
     }
-    doc_ids |= alias_docs
     return FolderMatch(doc_ids=doc_ids, prefix=best_prefix, length=best_len) if doc_ids else None

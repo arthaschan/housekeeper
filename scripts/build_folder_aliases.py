@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import sys
 import time
 from collections import defaultdict
@@ -48,8 +49,48 @@ def md5_of(p: Path) -> str:
     return h.hexdigest()
 
 
-def build_maps(manifest: list[dict], links: dict[str, str], exact_items: list[dict]):
-    """返回 (sig_md5, md5_pdf, doc_md5, md5_docs)。
+_GENERIC = ("aia", "aiav", "健康系列", "友扣稅", "基本計劃", "附加契約",
+            "只適用於香港", "只適用於澳門", "澳門版本", "系列")
+
+
+def product_tokens(product_name: str) -> list[str]:
+    """从产品目录名提取能区分产品的代号与中文专名。"""
+    import unicodedata
+
+    tokens: list[str] = []
+    # 「愛伴航」「睿選明珠」这类引号专名是最稳定的产品区分词
+    raw = unicodedata.normalize("NFKC", product_name)
+    for m in re.findall(r"[「『\"]([^」』\"]{2,12})[」』\"]", raw):
+        t = norm_path(m)
+        if len(t) >= 2 and t not in tokens:
+            tokens.append(t)
+    n = norm_path(product_name)
+    for m in re.finditer(r"[a-z]+\d+[a-z0-9]*", n):
+        tok = m.group(0)
+        for pre in ("aiav", "aia"):
+            if tok.startswith(pre) and len(tok) > len(pre) + 1:
+                tok = tok[len(pre):]
+                break
+        if tok not in {"aia", "aiav"} and len(tok) >= 2 and tok not in tokens:
+            tokens.append(tok)
+    # 无引号产品的中文连续段去通用前后缀
+    for seg in re.findall(r"[\u4e00-\u9fff]{3,}", n):
+        s = seg
+        for g in _GENERIC:
+            s = s.replace(norm_path(g), "")
+        if len(s) >= 3 and s not in tokens:
+            tokens.append(s)
+    return tokens
+
+
+def title_relevant(title: str, tokens: list[str]) -> bool:
+    n = norm_path(title)
+    return any(t in n for t in tokens)
+
+
+def build_maps(manifest: list[dict], links: dict[str, str], exact_items: list[dict],
+               titles: dict[str, str] | None = None):
+    """返回 (sig_md5, md5_pdf, doc_md5, md5_docs, sig_docs, rel_docs)。
 
     md5_pdf 只收录确实已上传（出现在 pdf_links / exact_links 中）的代表路径，
     保证打开回退时文件在服务器上一定存在。
@@ -58,36 +99,55 @@ def build_maps(manifest: list[dict], links: dict[str, str], exact_items: list[di
     md5_pdf: dict[str, str] = {}
     md5_docs: dict[str, set[str]] = defaultdict(set)
     doc_md5: dict[str, set[str]] = defaultdict(set)
-
-    server_rels = {str(v).replace("\\", "/").lstrip("./").lower()
-                   for v in links.values() if v}
-    for it in exact_items:
-        rel = str(it.get("pdf_rel") or "").replace("\\", "/").lstrip("./").lower()
-        if rel:
-            server_rels.add(rel)
+    sig_docs: dict[tuple[str, int], set[str]] = defaultdict(set)
+    rel_docs: dict[str, set[str]] = defaultdict(set)
 
     rel_to_md5: dict[str, str] = {}
+    rel_to_sig: dict[str, tuple[str, int]] = {}
     for it in manifest:
-        rel = str(it["rel"]).replace("\\", "/")
+        rel = str(it["rel"]).replace("\\", "/").lstrip("./")
         sig = (Path(rel).name.lower(), int(it["size"]))
         sig_md5.setdefault(sig, it["md5"])
         rel_to_md5[rel.lower()] = it["md5"]
-        if rel.lower() in server_rels:
-            md5_pdf.setdefault(it["md5"], rel)
+        rel_to_sig[rel.lower()] = sig
 
     for doc_id, rel in links.items():
-        md5 = rel_to_md5.get(str(rel).replace("\\", "/").lstrip("./").lower())
-        if md5:
+        rel = str(rel or "").replace("\\", "/").lstrip("./").lower()
+        if not rel:
+            continue
+        rel_docs[rel].add(doc_id)
+        sig = rel_to_sig.get(rel)
+        if sig:
+            sig_docs[sig].add(doc_id)
+        md5 = rel_to_md5.get(rel)
+        if md5 and (titles is None or doc_id in titles):
             md5_docs[md5].add(doc_id)
             doc_md5[doc_id].add(md5)
     for it in exact_items:
         doc_id = it.get("doc_id")
-        md5 = rel_to_md5.get(str(it.get("pdf_rel") or "").replace("\\", "/").lstrip("./").lower())
-        if doc_id and md5:
+        rel = str(it.get("pdf_rel") or "").replace("\\", "/").lstrip("./").lower()
+        if not doc_id or not rel:
+            continue
+        rel_docs[rel].add(doc_id)
+        sig = rel_to_sig.get(rel)
+        if sig:
+            sig_docs[sig].add(doc_id)
+        md5 = rel_to_md5.get(rel)
+        if md5:
             md5_docs[md5].add(doc_id)
             doc_md5[doc_id].add(md5)
 
-    return sig_md5, md5_pdf, doc_md5, md5_docs
+    # 已上传原件路径 -> md5（只取 rel 确实出现在 links / exact 中者）
+    server_rels = set(rel_docs) | {
+        str(it.get("pdf_rel") or "").replace("\\", "/").lstrip("./").lower()
+        for it in exact_items if it.get("pdf_rel")
+    }
+    for it in manifest:
+        rel = str(it["rel"]).replace("\\", "/").lstrip("./")
+        if rel.lower() in server_rels:
+            md5_pdf.setdefault(it["md5"], rel)
+
+    return sig_md5, md5_pdf, doc_md5, md5_docs, sig_docs, rel_docs
 
 
 def dir_prefixes(parts: list[str], *, include_aia: bool = True) -> list[str]:
@@ -112,7 +172,8 @@ def dir_prefixes(parts: list[str], *, include_aia: bool = True) -> list[str]:
 
 
 def build_aliases(roots: list[tuple[str, str]], *, sig_md5: dict, md5_pdf: dict,
-                  doc_md5: dict, md5_docs: dict, hash_missing: bool = False):
+                  doc_md5: dict, md5_docs: dict, sig_docs: dict, rel_docs: dict,
+                  titles: dict[str, str], hash_missing: bool = False):
     """扫描磁盘目录，产出 dirs 列表与统计。"""
     dirs: dict[str, dict] = {}
     stats = defaultdict(int)
@@ -139,15 +200,16 @@ def build_aliases(roots: list[tuple[str, str]], *, sig_md5: dict, md5_pdf: dict,
             key = norm_path("/".join(key_parts))
             if len(key) < 8:
                 continue
+            display = f"aia/{'/'.join(parts[:2])}" if tag == "F" else "/".join(key_parts)
             g = dirs.setdefault(key, {
-                "key": key, "prefixes": prefixes,
-                "display": (f"aia/{'/'.join(parts[:2])}" if tag == "F" else "/".join(key_parts)),
+                "key": key, "prefixes": prefixes, "display": display,
                 "root": tag, "pdf_count": 0, "sig_hit": 0, "hashed": 0,
-                "md5s": set(),
+                "md5s": set(), "exact_docs": set(), "cand_md5s": set(),
             })
             for p in prefixes:
                 if p not in g["prefixes"]:
                     g["prefixes"].append(p)
+            rel_base = ("aia/" if tag == "F" else "微盘资料/") + rel_dir
             for f in pdfs:
                 p = Path(dp) / f
                 try:
@@ -170,22 +232,32 @@ def build_aliases(roots: list[tuple[str, str]], *, sig_md5: dict, md5_pdf: dict,
                     except OSError:
                         stats["hash_error"] += 1
                         md5 = None
+                # 精确路径 / 同名同大小直连优先；否则留到按产品相关性过滤的 md5 候选
+                disk_rel = f"{rel_base}/{f}".replace("\\", "/").lstrip("./").lower()
+                direct = rel_docs.get(disk_rel) or sig_docs.get(sig)
+                if direct:
+                    g["exact_docs"].update(direct)
+                    stats["exact_docs"] += 1
+                elif md5:
+                    g["cand_md5s"].add(md5)
                 if md5:
                     g["md5s"].add(md5)
                     if md5 in md5_pdf:
                         stats["md5_on_server"] += 1
-                    if md5 in md5_docs:
-                        stats["md5_documented"] += 1
 
     out_dirs = []
     for g in dirs.values():
-        doc_ids = set()
-        for md5 in g["md5s"]:
-            doc_ids.update(md5_docs.get(md5, ()))
+        tokens = product_tokens(g["display"].split("/")[-1])
+        cand = {
+            did for md5 in g["cand_md5s"] for did in md5_docs.get(md5, ())
+            if title_relevant(titles.get(did, ""), tokens)
+        }
+        doc_ids = g["exact_docs"] | cand
         out_dirs.append({
             "key": g["key"], "prefixes": g["prefixes"], "display": g["display"],
             "root": g["root"], "pdf_count": g["pdf_count"],
             "md5_count": len(g["md5s"]), "doc_ids": sorted(doc_ids),
+            "tokens": tokens,
         })
     out_dirs.sort(key=lambda r: -r["pdf_count"])
     return out_dirs, dict(stats)
@@ -196,18 +268,25 @@ def main() -> int:
     ap.add_argument("--apply", action="store_true", help="写出 data/folder_aliases.json")
     ap.add_argument("--hash-missing", action="store_true", help="对签名未命中文件实算 md5")
     ap.add_argument("--out", default=str(config.DATA_DIR / "folder_aliases.json"))
+    ap.add_argument("--docs", default=str(config.DATA_DIR / "server_docs_snapshot.json"),
+                    help="服务器文档清单快照（用于按产品名过滤通用条款）")
     args = ap.parse_args()
 
     d = config.DATA_DIR
     man = json.loads((d / "pdf_manifest.json").read_text(encoding="utf-8"))["items"]
     links = json.loads((d / "pdf_links.json").read_text(encoding="utf-8"))
     exact = json.loads((d / "pdf_exact_links.json").read_text(encoding="utf-8"))["items"]
-    sig_md5, md5_pdf, doc_md5, md5_docs = build_maps(man, links, exact)
-    print(f"[alias] manifest {len(man)} | links {len(links)} | md5_pdf {len(md5_pdf)} "
-          f"| md5_docs {len(md5_docs)} | doc_md5 {len(doc_md5)}", flush=True)
+    docs_raw = json.loads(Path(args.docs).read_text(encoding="utf-8"))
+    doc_rows = docs_raw["docs"] if isinstance(docs_raw, dict) else docs_raw
+    titles = {x["id"]: x.get("title", "") for x in doc_rows}
+    sig_md5, md5_pdf, doc_md5, md5_docs, sig_docs, rel_docs = build_maps(
+        man, links, exact, titles=titles)
+    print(f"[alias] manifest {len(man)} | links {len(links)} | titles {len(titles)} "
+          f"| md5_pdf {len(md5_pdf)} | md5_docs {len(md5_docs)} | doc_md5 {len(doc_md5)}", flush=True)
 
     dirs, stats = build_aliases(DEFAULT_ROOTS, sig_md5=sig_md5, md5_pdf=md5_pdf,
                                 doc_md5=doc_md5, md5_docs=md5_docs,
+                                sig_docs=sig_docs, rel_docs=rel_docs, titles=titles,
                                 hash_missing=args.hash_missing)
     stats["dirs"] = len(dirs)
     stats["dirs_with_docs"] = sum(1 for r in dirs if r["doc_ids"])

@@ -35,6 +35,9 @@ W_BM, W_VEC, W_TITLE = 0.50, 0.30, 0.20
 #: 目录路径精确归属：命中产品目录的块加 PATH_BOOST，目录外块乘 OUT_FOLDER_FACTOR。
 #: 解决「输入产品名却被同系列长册/会议记录刷榜」的问题（实测 AVPU 附加契约 Top40 为 0）。
 PATH_BOOST = float(config._env("PATH_BOOST", "0.35"))
+#: 别名目录兜底时，同内容通用条款（跨多个产品目录重复）的保留系数，
+#: 让标题明确点名该产品的专属资料排在前面，同时保留通用条款间的相对排序
+ALIAS_GENERIC_FACTOR = float(config._env("ALIAS_GENERIC_FACTOR", "0.75"))
 OUT_FOLDER_FACTOR = float(config._env("OUT_FOLDER_FACTOR", "0.55"))
 FOLDER_CHUNK_LIMIT = int(config._env("FOLDER_CHUNK_LIMIT", "600"))
 
@@ -457,6 +460,13 @@ def retrieve(
         if folder:
             # 精确目录内优先，目录外仍保留为补充，不直接丢弃
             rel = min(1.0, rel + PATH_BOOST) if folder_hit else rel * OUT_FOLDER_FACTOR
+            if folder_hit and folder.alias_tokens:
+                # 镜像目录按 md5 / 原件路径反查时，通用条款会在几十个产品目录重复；
+                # 标题点名本产品的专属资料优先，通用条款压到补充区间。
+                if any(tok in head for tok in folder.alias_tokens):
+                    rel = 1.0
+                else:
+                    rel *= ALIAS_GENERIC_FACTOR
 
         dtokens = set(tokenize(blob))
         coverage = len(qset & dtokens) / len(qset) if qset else 0.0

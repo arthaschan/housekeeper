@@ -18,6 +18,7 @@ def _fake_alias_data():
                 "display": "aia/AIA 健康系列/AIA 健康系列：「愛伴航」保險計劃2 (AIAV OYS2)",
                 "root": "F", "pdf_count": 510, "md5_count": 383,
                 "doc_ids": ["doc_mirror_1", "doc_mirror_2"],
+                "tokens": ["oys2", "爱伴航"],
             },
             {
                 "key": "aia健康系列简护危疾明珠保aiavscep",
@@ -50,6 +51,7 @@ def test_match_alias_finds_mirror_dir(monkeypatch):
     assert got is not None
     assert got[0] == "aia健康系列爱伴航保险计划2aiavoys2"
     assert got[1] == {"doc_mirror_1", "doc_mirror_2"}
+    assert got[2] == ["oys2", "爱伴航"]
     assert folder_alias.match_alias("AIA 医疗险理赔需要什么文件") is None
     assert folder_alias.doc_md5("doc_mirror_1") == ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
     assert folder_alias.md5_pdf("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").endswith("a.pdf")
@@ -65,6 +67,28 @@ def test_match_folders_falls_back_to_alias(monkeypatch):
     assert m.length >= 12
     # 泛泛提问不因别名索引而误触发目录模式
     assert path_index.match_folders("AIA 医疗险理赔需要什么文件") is None
+
+
+def test_title_hierarchy_takes_precedence_over_alias(monkeypatch):
+    """已有精确目录标题时，不引入别名集合里的通用条款文档。"""
+    monkeypatch.setattr(path_index, "_meta_rows", lambda: [
+        {"id": "doc_exact_1", "title": "[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__保單契約__條款", "source_uri": ""},
+        {"id": "doc_exact_2", "title": "[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__助銷配套__手冊", "source_uri": ""},
+    ])
+    fake = _fake_alias_data()
+    fake["dirs"].append({
+        "key": "aia健康系列aia自愿医保尊耀计划avpu附加契约",
+        "prefixes": ["aia健康系列aia自愿医保尊耀计划avpu附加契约"],
+        "display": "aia/AIA 健康系列/AIA自願醫保尊耀計劃(AVPU)(附加契約)",
+        "root": "F", "pdf_count": 47, "md5_count": 36,
+        "doc_ids": ["doc_unrelated_generic_memo"],
+    })
+    monkeypatch.setattr(folder_alias, "load", lambda: fake)
+    m = path_index.match_folders(search_core(strip_fillers(
+        "AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)")))
+    assert m is not None
+    assert m.doc_ids == {"doc_exact_1", "doc_exact_2"}
+    assert "doc_unrelated_generic_memo" not in m.doc_ids
 
 
 def test_pdf_link_falls_back_to_same_md5_original(monkeypatch, tmp_path):
