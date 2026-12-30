@@ -662,7 +662,7 @@ async function pageWorkbench() {
           <div class="composer-wrap">
             <form class="composer" id="wbForm">
               <textarea id="wbQ" rows="1" placeholder="问一个客户场景、讲义里的做法…支持简体 / 繁體 / 粵語"></textarea>
-              <button class="send" type="submit" title="发送（Enter）" aria-label="发送">↑</button>
+              <button class="send" type="submit" title="发送（Enter）" aria-label="发送"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.5a1.8 1.8 0 0 1 3.6 0V13"/><path d="M14.6 10.5a1.7 1.7 0 0 1 3.4 0v1.2"/><path d="M18 11.4a1.7 1.7 0 0 1 3.4 0v3.4c0 3.4-2.4 5.7-5.8 5.7h-1.7c-1.8 0-3.4-.8-4.5-2.2l-3.1-3.9a1.7 1.7 0 0 1 2.6-2.1L11 16.5V4.5"/></svg></button>
             </form>
             <div class="composer-foot">Enter 发送 · Shift+Enter 换行　资料类回答带出处；系统会按问题判断是查资料、看日程还是看情报。支持简体、繁體与粵語提问。</div>
           </div>
