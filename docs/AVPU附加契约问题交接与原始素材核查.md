@@ -1,0 +1,262 @@
+# AVPU(附加契約) 问答找不到原始资料：诊断、修复与续作交接
+
+> 记录日期：2026-12-30。适用对象：在**另一台持有最原始材料文档的电脑**上继续核查与补录的同事/本人。
+> 结论先行：**检索层缺陷已修复并上线（提交 `f9d903e`）**；剩余问题在**内容层**——用户截图中的
+> `AIA 健康系列：AIA自願醫保尊耀計劃(AVPU)(附加契約)` 目录及其 5 个子目录，目前既无文本语料入库，
+> 也未在服务器原始 PDF 目录中发现。请在原始材料电脑上按第 4、5 节核查并补齐。
+
+---
+
+## 1. 问题现象与用户补充
+
+用户提问：`AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)`（以及带「基本信息」等后缀的问法），
+AI 回答带不出产品基本信息，而是返回会议记录、尊顯/尊裕资料册等无关内容。
+
+用户随后提供两张源目录截图并明确指出：
+
+- 目录名 `AIA 健康系列：AIA自願醫保尊耀計劃(AVPU)(附加契約)` 本身已经表明了产品关系；
+  输入这个产品名称，应当**直接带出该目录下的原始文档**。
+- 该目录位于 `Data (D:) > aia > 友扣 > ...`，下有 5 个子目录：
+  `助銷配套`、`保單契約`、`產品小冊子 _ 宣傳單張`、`產品內容`、`產品資料冊 _ 通告`。
+- 用户记忆：「当初我是把所有的 pdf 都上传了的」。
+
+## 2. 已完成的修复（检索层，已上线）
+
+### 2.1 根因数据（修复前线上实测）
+
+线上 7,474 篇文档的 `title` 早已把原始目录拍平编码，例如：
+
+```
+[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__保單契約__(2024年4月) 附加契約_AIA自願醫保尊耀計劃 (AVPU)
+```
+
+但检索链路从未把路径当作「产品归属」使用，只把产品名拆成 FTS trigram 与全库 438,902 个块混排：
+
+| 指标 | 修复前 |
+|---|---:|
+| AVPU(附加契約) 目录文档 / chunk | 2 篇 / 84 块 |
+| 进入 FTS 800 条候选预算 | 仅 3 块 |
+| Top 40 命中该目录 | **0 条** |
+| 前 20 名内容 | 区域会议记录、尊顯/尊裕资料册、活享储蓄资料册（BM25 饱和 1.0，`title_hit` 二值 0.2） |
+
+### 2.2 实现
+
+| 文件 | 改动 |
+|---|---|
+| `app/rag/path_index.py`（新增） | 规范化繁简/标点/下划线/冒号差异；从 `title` 解析 `__` 累积目录前缀；`match_folders()` 求长公共前缀，返回目录内 `doc_id` 集合；60 秒元数据缓存 |
+| `app/rag/search.py` | 目录型提问直接把该目录**全部 chunk** 纳入候选，绕开 FTS 800 截断；目录内 `+PATH_BOOST=0.35`，目录外 `×OUT_FOLDER_FACTOR=0.55`；结果增加 `folder_hit` 字段；参数均可用环境变量调 |
+| `app/rag/ingest.py` | 入库/删除时失效路径缓存 |
+| `tests/test_path_recall.py`（新增） | 锁定纯目录名、省略系列名、基本/附加不串目录、泛泛提问不触发目录模式 |
+
+提交：`fd93a4b`（初版）、`144956f`、`f9d903e`（边界修正）。
+正式站 `47.82.104.63` 已部署 `f9d903e`，`housekeeper` active；演示站未动。
+
+### 2.3 线上回归结果
+
+| 提问 | 命中目录文档 | Top 10 中目录原文 |
+|---|---:|---:|
+| `AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)` | 2 篇 | 10/10 |
+| 同上 +「基本信息」 | 2 篇 | 10/10 |
+| `AIA自願醫保尊耀計劃(AVPU)(附加契約)`（省略系列名） | 2 篇 | 10/10 |
+| `AIA自願醫保尊耀計劃(AVPU)(基本計劃)` | 28 篇 | 10/10，不串目录 |
+| 泛泛问题（产品分类、理赔文件） | 不触发 | 保持原有检索 |
+
+全量测试：`172 passed`。
+
+---
+
+## 3. 为什么「记得所有 PDF 都上传了」却仍然找不到
+
+**核心区分：PDF 原件上传 ≠ 文本语料入库。AI 只能检索到已转成 md 语料并写入 `workstation.db` 的内容。**
+
+本项目实际有两条独立产线：
+
+### 产线 A：文本语料入库（决定 AI 能检索到什么）
+
+```
+原始 PDF（D:/微盘资料、F:/.../aia）
+  → scripts/build_corpus_from_dir.py  本地提取文字、脱敏、按规则排除与去重
+  → corpus/培训知识库/<分类>/aia_<hash>.md
+  → 打包上传 → 服务器 scripts/rebuild_from_corpus.py → document + chunk + chunk_fts
+  → scripts/rename_aia_docs.py 按 data/aia_rename_plan.json 恢复路径标题
+```
+
+2026-12-19 从 F 盘 `aia` 141GB 提取 **2,978 篇**新语料（镜像去重 1.99 万、高风险排除、扫描件 271 篇未 OCR），
+培训库从 4,488 → **7,466 篇**，检索块 438,902。详见 `docs/新增资料补充知识库-操作手册.md`。
+
+### 产线 B：PDF 原件上传（只决定知识库列表里的「打开 PDF」按钮）
+
+2026-12-23 按 `docs/PDF关联与未上传文件分析.md` 完成：
+源目录 32,130 个 PDF → 指纹去重后 9,677 个唯一 PDF → 精确关联 6,969 个并上传（9.95 GiB，失败 0）。
+但上传命令带 `--only-linked`，**只上传已关联到知识库文档的 PDF**；未关联的 2,708 个 PDF 未上传。
+
+未关联原因分布（该文档第 3 节）：隐私与时效规则排除 1,843、未进入语料提取 574（含辅助目录、
+未落入分类目录、提取期网络盘掉线未读到）、内容重复已合并 206、纯扫描件未 OCR 55、高风险跳过 18、超体积上限 11。
+
+### 2,978 篇改名计划对 AVPU(附加契約) 的盘点
+
+`data/aia_rename_plan.json` 共 2,978 条，筛选 `AVPU` + `附加契約` 仅 **2 条**，均为「保單契約」：
+
+```
+[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__保單契約__(2024年4月) 附加契約_AIA自願醫保尊耀計劃 (AVPU)
+[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__保單契約__(2024年4月) 自願醫保 - 人壽保單批註
+```
+
+其余 4 个子目录在改名计划中为 0 条。
+
+### 服务器原始 PDF 目录盘点（2026-12-30 实测）
+
+`/opt/housekeeper/corpus/原始PDF/` 共 7,094 个 PDF：
+
+- 含 `AVPU` 的文件名仅 1 个：`aia/AIA 健康系列/AIA 健康系列：「愛伴航」保險計劃2 (AIAV OYS2)/附加契約/AIA自願醫保尊耀計劃/(2024年4月) 附加契約_AIA自願醫保尊耀計劃 (AVPU).pdf`（即已入库的那篇）；
+- **不存在** `AIA 健康系列：AIA自願醫保尊耀計劃(AVPU)(附加契約)` 这个目录及其 5 个子目录；
+- 存在 `[友扣稅] AIA 健康系列：AIA自願醫保尊耀計劃(AVPU)(基本計劃)`（含助销配套等），但不是用户截图中的附加契约目录。
+
+**推断**：用户记忆中的「全部 PDF 上传」，指的是产线 B 中已关联入库的那 6,969 个 PDF 原件；
+而截图这个 `aia/友扣/AIA 健康系列：AIA自願醫保尊耀計劃(AVPU)(附加契約)` 目录未进入当初的语料提取范围
+（可能来自另一套目录/盘、命中排除规则、镜像内容去重合并、扫描件无文字层、或提取时网络盘掉线）。
+最终以原始材料电脑上的实际盘点为准。
+
+---
+
+## 4. 另一台电脑：先做证据核查（只读，不改动数据）
+
+以下文件位于**原始材料电脑**（未纳入 git）：
+`data/aia_extract_report.json`、`data/pdf_manifest.json`、`data/pdf_unlinked_report.json`、
+`data/pdf_exact_links.json`、`data/pdf_links.json`、`.workbuddy/_pdf_upload_exact.log`、`.workbuddy/_pdf_upload_failed.json`。
+
+### 4.1 确认源目录内容
+
+```bash
+# Windows PowerShell / Git Bash，路径按实际盘符调整
+SRC="D:/.../aia/友扣/AIA 健康系列：AIA自願醫保尊耀計劃(AVPU)(附加契約)"
+find "$SRC" -maxdepth 2 -type f | sed 's/.*\.//' | sort | uniq -c
+find "$SRC" -type f -iname "*.pdf" | wc -l
+find "$SRC" -type d | sort
+```
+
+### 4.2 查这批文件为什么没入库
+
+在 `data/aia_extract_report.json`、`data/pdf_unlinked_report.json`、`data/pdf_manifest.json` 中
+检索目录关键词 `尊耀`、`AVPU`、`附加契約`、5 个子目录名，判断属于哪一种：
+
+| 命中情况 | 含义 | 处理 |
+|---|---|---|
+| `no_text` / `ocr_failed` | 纯扫描件，无文字层 | 用 `scripts/ocr_scans.py` 补 OCR |
+| `EXCLUDE_PATH` / `EXCLUDE_NAME` / 高风险 | 被隐私或合规规则排除 | 人工复核后决定是否放行 |
+| `max_mb` / `max_pages` | 超过体积/页数上限 | 提高 `--max-mb` / `--max-pages` 单独提取 |
+| `mirror` / `content_dup` | 被判为镜像或正文重复 | 确认是否误合并（不同保障/费率版本可能正文高度相似） |
+| 清单中完全没有 | 未进入提取（目录未覆盖或网络盘掉线） | 直接用 5.1 流程补提取 |
+| 已在 `pdf_exact_links.json` | 文字已入库、仅标题不含目录 | 只需修 `document.title`，见 5.3 |
+
+---
+
+## 5. 另一台电脑：补齐流程
+
+### 5.1 本地提取这批目录的脱敏 md（推荐，改动面最小）
+
+```bash
+cd <仓库根目录>
+python -m scripts.build_corpus_from_dir --root "<第 4.1 步的目录>" --dry-run
+python -m scripts.build_corpus_from_dir --root "<第 4.1 步的目录>" \
+    --apply --workers 4 --max-pages 60 --max-mb 20
+```
+
+- 脚本只读源目录，输出 `corpus/培训知识库/<顶层目录名>/aia_<hash>.md` 与 `data/aia_extract_report.json`；
+- 自动脱敏手机号/身份证/邮箱与署名人名，镜像与正文去重，断点续跑；
+- 若报告中出现 `no_text`，按需执行 `python -m scripts.ocr_scans.py --root "<目录>" --apply --limit N`。
+
+### 5.2 上传新语料并在服务器入库
+
+> 注意：这一批新增 md 不能直接用 `rebuild_from_corpus.py` 全量重建覆盖历史改名（那会把 7,474 篇
+> 已恢复的路径标题冲掉）。推荐只把**新增 md** 上传服务器的 `corpus/培训知识库/<分类>/`，
+> 再用 `import_corpus.py` 增量入库，然后按 5.3 恢复路径标题。
+
+本地打包新增 md，传到服务器后：
+
+```bash
+# 服务器
+cd /opt/housekeeper
+.venv/bin/python -m scripts.import_corpus --kind training --dir "corpus/培训知识库/<新分类>"
+```
+
+（若确认要在原始电脑上全量重跑产线，按 `docs/新增资料补充知识库-操作手册.md` 第 2 节执行，
+但之后必须重做改名计划与 PDF 精确关联，工作量显著更大。）
+
+### 5.3 恢复路径标题（关键：否则路径感知检索无法命中）
+
+`path_index.py` 依赖 `document.title` 中的 `__` 层级。新增文档的标题须形如：
+
+```
+[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__<子目录>__<原始文件名>
+```
+
+按 `scripts/rename_aia_docs.py` 的计划 JSON 格式生成新条目
+（`{"id": "doc_xxx", "new_title": "...", "new_md_name": "..."}`），再执行：
+
+```bash
+.venv/bin/python -m scripts.rename_aia_docs --plan <新计划.json> --apply --backup \
+    --rollback-log <回滚日志.json>
+```
+
+### 5.4 需要「打开原始 PDF」时（可选）
+
+PDF 原件不需要全量重传，仅补这一目录：
+
+```bash
+# 原始电脑：基于新文档与新 PDF 清单重建精确映射
+python -m scripts.build_exact_pdf_links --docs <服务器文档清单.json> \
+    --manifest data/pdf_manifest.json --links data/pdf_links.json --apply
+
+# 只上传本目录相关 PDF（不传已有的）
+HK_PASS='...' python -m scripts.upload_pdfs --host <服务器IP> \
+    --root "aia=<源盘 aia 路径>" --only-linked
+```
+
+---
+
+## 6. 验收清单
+
+```bash
+# 1) 服务器上该目录文档数应覆盖 5 类子目录（目前仅 2 篇、1 类）
+sqlite3 /opt/housekeeper/data/workstation.db \
+  "SELECT title FROM document WHERE title LIKE '%AVPU)(附加契約)%' ORDER BY title;"
+
+# 2) 检索定向召回（Python，在 /opt/housekeeper 下）
+.venv/bin/python - <<'PY'
+from app.rag import search as S
+from app.core.security import User
+from app.db import q1
+from app.rag.path_index import match_folders
+u = User(id="u1", tenant_id=q1("SELECT id FROM tenant LIMIT 1")["id"],
+         name="admin", account="admin", title="", role_code="admin",
+         role_name="管理员", data_scope="all", perms=["*"])
+q = "AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)"
+m = match_folders(S.search_core(S.strip_fillers(q)))
+hits = S.retrieve(u, q, top_k=10)
+print("目录文档数:", len(m.doc_ids) if m else 0,
+      "Top10 目录命中:", sum(1 for h in hits if h.get("folder_hit")))
+for i, h in enumerate(hits[:10], 1):
+    print(i, h["score"], h["title"][:100])
+PY
+
+# 3) 服务与全量回归
+systemctl is-active housekeeper
+.venv/bin/python -m pytest -q --basetemp=/tmp/pytest-zeto
+```
+
+通过标准：目录文档包含 5 类子目录的原始资料；Top 10 均为该目录原文；
+前端提「AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)」能给出产品基本信息与出处 `[n]`；
+同时「基本計劃」问答不被附加契约污染，泛泛问题不触发目录模式。
+
+---
+
+## 7. 关键索引
+
+- 检索修复提交：`fd93a4b`、`144956f`、`f9d903e`（`master` → `main`）
+- 检索模块：`app/rag/path_index.py`、`app/rag/search.py`、`tests/test_path_recall.py`
+- 产线脚本：`scripts/build_corpus_from_dir.py`、`scripts/ocr_scans.py`、`scripts/rebuild_from_corpus.py`、
+  `scripts/import_corpus.py`、`scripts/rename_aia_docs.py`、`scripts/build_exact_pdf_links.py`、`scripts/upload_pdfs.py`
+- 历史盘点文档：`docs/PDF关联与未上传文件分析.md`、`docs/新增资料补充知识库-操作手册.md`
+- 服务器：`root@47.82.104.63`，正式系统 `/opt/housekeeper`，数据库 `data/workstation.db`，
+  原始 PDF 目录 `corpus/原始PDF`，systemd `housekeeper`
