@@ -14,6 +14,7 @@ import re
 from app.core.security import redact_pii
 from app.db import delete, insert_many, new_id, now_iso, q1, tx
 from app.rag.embed import embed_texts, to_blob, tokenize
+from app.rag.path_index import invalidate as invalidate_path_index
 
 MAX_CHARS = 520
 MIN_CHARS = 200
@@ -178,9 +179,11 @@ def ingest_document(
                 f"INSERT INTO chunk ({ccols}) VALUES ({cmarks})",
                 [tuple(r.values()) for r in chunk_rows],
             )
+    invalidate_path_index()
     return {"doc_id": doc_id, "chunks": len(pieces), "deduped": False}
 
 
 def delete_document(doc_id: str) -> None:
     delete("chunk", {"doc_id": doc_id})
     delete("document", {"id": doc_id})
+    invalidate_path_index()

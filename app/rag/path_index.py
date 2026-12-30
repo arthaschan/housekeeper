@@ -1,0 +1,119 @@
+"""文件夹路径归属识别：让「产品名 → 原始目录」成为精确的召回信号。
+
+背景：AIA 产品库按原始目录拍平入库，document.title 形如
+    [AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__保單契約__(2024年4月) 附加契約_xxx.md
+其中 `__` 之前的层级已经精确表达了「系列 › 产品 › 文件类型」的关系。
+但我们此前把产品名拆成 FTS trigram，与全库 43 万块正文混排：
+「健康 / 医疗 / 附加契約 / 保障」等高频词先占满 800 条召回预算，
+含 AVPU 的专属块反而进不了候选（实测 84 块只进 3 块，Top40 命中 0）。
+
+本模块从 title 解析累积目录前缀，识别提问中给出的完整产品目录，
+返回该目录下全部 doc_id，供 retrieve() 做「目录定向召回 + 目录内优先」。
+不依赖重建索引，也不改动入库格式。
+"""
+from __future__ import annotations
+
+import re
+import time
+import unicodedata
+from dataclasses import dataclass
+
+from app.db import q
+from app.rag.zh import normalize_for_match
+
+_META_TTL = 60.0
+_meta_cache: tuple[float, list[dict]] = (0.0, [])
+
+# 路径比对只保留字母/数字/汉字，抹平 `_` `:` `：` `[` `]` `(` `)` 空格等排版差异
+_KEEP_RE = re.compile(r"[^a-z0-9\u4e00-\u9fff]+")
+_LEAD_BRACKET_RE = re.compile(r"^\s*\[([^\]]+)\]\s*")
+# 目录型提问的实体信号：产品代号（AVPU / CEOP5 / AVSWR …）或产品/条款类词
+_ENTITY_RE = re.compile(
+    r"[a-z]{2,6}\d*|计划|計劃|保险|保險|医疗|醫療|危疾|储蓄|儲蓄|寿险|壽險|契约|契約|保单|保單",
+    re.IGNORECASE,
+)
+
+
+def norm_path(text: str) -> str:
+    """路径规范化：NFKC → 繁简/粤语统一 → 去标点空白 → 小写。"""
+    if not text:
+        return ""
+    s = unicodedata.normalize("NFKC", text)
+    s = normalize_for_match(s)
+    return _KEEP_RE.sub("", s.lower())
+
+
+def path_prefixes(title: str, source_uri: str = "") -> list[str]:
+    """返回一篇文档的累积目录前缀（规范化后），从系列到产品逐层加长。
+
+    `[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(附加契約)__保單契約__(...) 文件名`
+    → ['aia健康系列', 'aia健康系列aia自愿医保尊耀计划avpu附加契约',
+       'aia健康系列aia自愿医保尊耀计划avpu附加契约保单契约...']（过长的末段自动丢弃）
+    """
+    raw = (title or "").strip()
+    raw = _LEAD_BRACKET_RE.sub(r"\1__", raw)
+    parts = [p.strip() for p in re.split(r"__+", raw) if p.strip()]
+    if not parts and source_uri:
+        # 极少见：标题为空，退回路径中的父目录名
+        parts = [p.strip() for p in re.split(r"[/\\]", source_uri)[-2:-1] if p.strip()]
+    prefixes: list[str] = []
+    acc = ""
+    for p in parts[:6]:
+        acc = f"{acc}__{p}" if acc else p
+        n = norm_path(acc)
+        if 8 <= len(n) <= 80:
+            prefixes.append(n)
+    return prefixes
+
+
+def _meta_rows() -> list[dict]:
+    global _meta_cache
+    ts, rows = _meta_cache
+    if rows and time.time() - ts < _META_TTL:
+        return rows
+    rows = q("SELECT id, title, source_uri FROM document WHERE status != 'archived'")
+    _meta_cache = (time.time(), rows)
+    return rows
+
+
+def invalidate() -> None:
+    """导入/改名后主动失效缓存（不调用也会在 60 秒后自动过期）。"""
+    global _meta_cache
+    _meta_cache = (0.0, [])
+
+
+@dataclass
+class FolderMatch:
+    doc_ids: set[str]
+    prefix: str
+    length: int
+
+
+def match_folders(query: str) -> FolderMatch | None:
+    """判断提问是否点名了某个具体产品目录；命中则返回该目录下全部 doc_id。
+
+    匹配规则（长前缀优先，严格避免「医疗」「保障」这类通用词误触发）：
+    - 累积路径前缀完整出现在提问中（如 `aia健康系列aia自愿医保尊耀计划avpu附加契约`）；
+    - 或提问本身就是一个具体产品名/目录名，被路径前缀包含（覆盖长度 ≥ 12）。
+    """
+    qn = norm_path(query)
+    if len(qn) < 8:
+        return None
+
+    best_len = 0
+    best_prefix = ""
+    doc_prefixes: dict[str, set[str]] = {}
+    for r in _meta_rows():
+        pres = set(path_prefixes(r["title"], r["source_uri"]))
+        doc_prefixes[r["id"]] = pres
+        for p in pres:
+            if p in qn and len(p) > best_len:
+                best_len, best_prefix = len(p), p
+            elif qn in p and len(qn) >= 12 and len(qn) > best_len:
+                best_len, best_prefix = len(qn), p
+
+    # 至少 12 个规范字，且包含产品代号或产品/条款实体词，避免泛泛提问走目录模式
+    if best_len < 12 or not _ENTITY_RE.search(best_prefix):
+        return None
+    doc_ids = {did for did, pres in doc_prefixes.items() if best_prefix in pres}
+    return FolderMatch(doc_ids=doc_ids, prefix=best_prefix, length=best_len) if doc_ids else None

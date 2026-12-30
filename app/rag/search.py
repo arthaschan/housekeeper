@@ -19,6 +19,7 @@ from app import config
 from app.core.security import User, doc_acl_clause
 from app.db import q
 from app.rag.embed import cosine, embed_one, from_blob, tokenize
+from app.rag.path_index import match_folders
 from app.rag.zh import normalize_for_match, to_traditional
 
 K1 = 1.5
@@ -31,6 +32,11 @@ B = 0.75
 BM_SCALE = float(config._env("BM_SCALE", "30"))
 VEC_SCALE = 0.38
 W_BM, W_VEC, W_TITLE = 0.50, 0.30, 0.20
+#: 目录路径精确归属：命中产品目录的块加 PATH_BOOST，目录外块乘 OUT_FOLDER_FACTOR。
+#: 解决「输入产品名却被同系列长册/会议记录刷榜」的问题（实测 AVPU 附加契约 Top40 为 0）。
+PATH_BOOST = float(config._env("PATH_BOOST", "0.35"))
+OUT_FOLDER_FACTOR = float(config._env("OUT_FOLDER_FACTOR", "0.55"))
+FOLDER_CHUNK_LIMIT = int(config._env("FOLDER_CHUNK_LIMIT", "600"))
 
 #: 新人常用口语 → 资料里的书面说法。只用于「召回」，绝不作为答案依据：
 #: 新手会问「客户说怕锁太久怎么回应」，讲义却写成「流动性 / 现金价值 / 异议处理」。
@@ -266,6 +272,7 @@ def _fetch(
     kinds: list[str] | None,
     limit: int,
     candidate_ids: list[int] | None = None,
+    doc_ids: list[str] | None = None,
 ) -> list[dict]:
     clause, params = doc_acl_clause(user, "c")
     sql = (
@@ -292,6 +299,12 @@ def _fetch(
         marks = ",".join(["?"] * len(candidate_ids))
         sql += f" AND c.rowid IN ({marks})"
         p.extend(candidate_ids)
+    if doc_ids is not None:
+        if not doc_ids:
+            return []
+        marks = ",".join(["?"] * len(doc_ids))
+        sql += f" AND c.doc_id IN ({marks})"
+        p.extend(doc_ids)
     sql += " LIMIT ?"
     p.append(limit)
     return q(sql, p)
@@ -400,6 +413,14 @@ def retrieve(
         docs = _scan_candidates(user, space_ids, kinds, _probe_terms(s_core, extra), budget)
     else:
         docs = _fetch(user, space_ids, kinds, budget, candidate_ids)
+
+    # 目录型提问（如「AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)」）：
+    # 文件夹路径已表明产品归属，直接把该目录全部块纳入候选，绕开 FTS 800 截断。
+    folder = match_folders(s_core)
+    if folder:
+        folder_docs = _fetch(user, space_ids, kinds, FOLDER_CHUNK_LIMIT, doc_ids=sorted(folder.doc_ids))
+        known = {d["id"] for d in docs}
+        docs = folder_docs + [d for d in docs if d["id"] not in known]
     if not docs:
         return []
 
@@ -432,6 +453,10 @@ def retrieve(
         # 不压一下会把真正的正文挤下去（新手问分类时只会看到一堆法律声明）。
         if is_boilerplate(blob):
             rel = max(0.0, rel - BOILER_PENALTY)
+        folder_hit = bool(folder and d["doc_id"] in folder.doc_ids)
+        if folder:
+            # 精确目录内优先，目录外仍保留为补充，不直接丢弃
+            rel = min(1.0, rel + PATH_BOOST) if folder_hit else rel * OUT_FOLDER_FACTOR
 
         dtokens = set(tokenize(blob))
         coverage = len(qset & dtokens) / len(qset) if qset else 0.0
@@ -455,6 +480,7 @@ def retrieve(
                 "vector": round(vec_abs, 4),
                 "coverage": round(coverage, 4),
                 "expanded": bool(expand_hit),
+                "folder_hit": folder_hit,
             }
         )
 
