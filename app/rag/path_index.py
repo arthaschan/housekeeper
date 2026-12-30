@@ -107,13 +107,23 @@ def match_folders(query: str) -> FolderMatch | None:
         pres = set(path_prefixes(r["title"], r["source_uri"]))
         doc_prefixes[r["id"]] = pres
         for p in pres:
-            if p in qn and len(p) > best_len:
-                best_len, best_prefix = len(p), p
-            elif qn in p and len(qn) >= 12 and len(qn) > best_len:
-                best_len, best_prefix = len(qn), p
+            # 路径段出现在提问里：取整段；提问本身是产品名、被更长路径包含：
+            # 只取被提问覆盖的公共前缀，不能把 p 的后半段文件名也算进匹配，
+            # 否则纯产品目录名会被收窄成单篇文件（线上 AVPU 踩过）。
+            if p in qn:
+                common = p
+            elif qn in p and len(qn) >= 12:
+                common = qn
+            else:
+                continue
+            if len(common) > best_len:
+                best_len, best_prefix = len(common), common
 
     # 至少 12 个规范字，且包含产品代号或产品/条款实体词，避免泛泛提问走目录模式
     if best_len < 12 or not _ENTITY_RE.search(best_prefix):
         return None
-    doc_ids = {did for did, pres in doc_prefixes.items() if best_prefix in pres}
+    doc_ids = {
+        did for did, pres in doc_prefixes.items()
+        if any(p.startswith(best_prefix) for p in pres)
+    }
     return FolderMatch(doc_ids=doc_ids, prefix=best_prefix, length=best_len) if doc_ids else None
