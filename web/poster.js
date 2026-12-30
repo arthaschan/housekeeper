@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const LOGO_SRC = 'logo.png?v=4.7.5';
+  const LOGO_SRC = 'logo.png?v=4.7.6';
   let logoDataUri = '';
   // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
   async function ensureLogo() {

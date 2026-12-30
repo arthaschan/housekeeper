@@ -1175,11 +1175,11 @@ async function pageKb(force = false) {
         <section class="card">
           <div class="card-h"><h2>内容缺口</h2><span class="sub">最近 90 天没答上来的问题</span></div>
           <div class="card-b" id="gapList"></div>
-        </section>` : `
+        </section>
         <section class="card">
-          <div class="card-h"><h2>资料说明</h2></div>
+          <div class="card-h"><h2>资料说明</h2><span class="sub">仅管理员</span></div>
           <div class="card-b"><p class="small muted" style="line-height:1.8">资料按原始网盘文件夹归档：Agent、JP文件盘、区域秘书盘等可逐层点开；AIA 内部资料按原始 PDF 目录分为「产品线 › 产品 › 文件类型」，文件名即原始 PDF 名称；后台上传的资料在「新增与上传资料」。资料列表不加载 PDF 文件：已关联原始 PDF 的资料会显示「打开 PDF」按钮，点开时才去服务器查找原件（资料库有几千份 PDF，查找和读取可能需要几秒，弹窗里会提示等待）。找不到时用右上角搜索（标题、文件夹、标签都能搜），目录右上角「刷新目录」可重新加载最新列表。要提问请到工作台的 AI 助手；导入资料由管理员负责。</p></div>
-        </section>`}
+        </section>` : ''}
       </div>
     </div>`;
 
