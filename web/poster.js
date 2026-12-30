@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const LOGO_SRC = 'logo.png?v=4.7.8';
+  const LOGO_SRC = 'logo.png?v=4.8.0';
   let logoDataUri = '';
   // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
   async function ensureLogo() {
@@ -84,10 +84,10 @@
       if (!cur) return;
       const lines = b.split('\n').map((x) => x.trim()).filter(Boolean);
       // 「对团队意味着什么」可能紧跟事实，也可能空一行另起一段，两种情况都要挂到上一条
-      const whyIdx = lines.findIndex((l) => /^\*{0,2}\s*对团队意味着什么\s*[：:]/.test(l));
+      const whyIdx = lines.findIndex((l) => /^\*{0,2}\s*(?:对团队意味着什么|关键信号)\s*[：:]/.test(l));
       let why = '';
       if (whyIdx >= 0) {
-        why = plain(lines[whyIdx].replace(/^\*{0,2}\s*对团队意味着什么\s*[：:]\s*\*{0,2}/, ''));
+        why = plain(lines[whyIdx].replace(/^\*{0,2}\s*(?:对团队意味着什么|关键信号)\s*[：:]\s*\*{0,2}/, ''));
         if (whyIdx === 0 && last) { last.why = why; return; }
         lines.splice(whyIdx, 1);
       }
@@ -124,7 +124,7 @@
     return `
       <section class="intel-digest">
         <div class="intel-digest-h"><span class="intel-digest-star">★</span> 每日精髓提炼
-          <span class="tiny muted">从本期「对团队意味着什么」自动提炼，仅供内部参考</span>
+          <span class="tiny muted">从本期「关键信号」自动提炼，仅供内部参考</span>
         </div>
         <ol class="intel-digest-list">${list.map((h) => `
           <li><b>${esc(h.title)}</b><span>${esc(h.why)}</span></li>`).join('')}
@@ -144,7 +144,7 @@
 
   const BARS = [28, 40, 34, 52, 44, 62, 48, 70, 56, 82, 64, 90, 72, 58, 78, 46, 66, 38, 54, 30, 44, 60, 36, 50];
 
-  // 海报 HTML：按导出文档 20261230 调整 logo 放大、去掉 logo 旁 Zeto 字样、解读标签改「关键词」、支持时间范围与精简版
+  // 海报 HTML：按导出文档 20261230 调整 logo 放大、去掉 logo 旁 Zeto 字样、解读标签改「关键信号」、支持时间范围与精简版
   function posterHtml(parsed, briefTitle, opts) {
     const o = opts || {};
     const all = o.items || parsed.items || [];
@@ -163,39 +163,39 @@
     return `
 <div class="zposter" xmlns="http://www.w3.org/1999/xhtml">
   <style>
-    .zposter{width:750px;box-sizing:border-box;background:#f2f6fc;padding:22px 20px 26px;
-      font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#1b2b4b}
+    .zposter{width:750px;box-sizing:border-box;background:#eef8f8;padding:22px 20px 26px;
+      font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#10343c}
     .zp-head{position:relative;overflow:hidden;background:#fff;border-radius:14px;padding:18px 22px 16px;
-      box-shadow:0 2px 10px rgba(24,58,120,.06)}
+      box-shadow:0 2px 10px rgba(14,86,96,.07)}
     .zp-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
-    .zp-mark{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#1654d6}
+    .zp-mark{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#0e8f98}
     .zp-mark .zp-logo{height:44px;width:auto;display:block;flex:none}
-    .zp-mark i{display:inline-block;width:8px;height:8px;border-radius:2px;background:#1654d6;transform:rotate(45deg)}
-    .zp-org{font-size:13px;color:#6b7c99;text-align:right;line-height:1.5}
-    .zp-title{position:relative;z-index:2;margin:14px 0 6px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#122a5c}
-    .zp-title em{font-style:normal;color:#1654d6}
-    .zp-slogan{position:relative;z-index:2;font-size:13px;color:#7a8ba8;letter-spacing:2px}
+    .zp-mark i{display:inline-block;width:8px;height:8px;border-radius:2px;background:#0e8f98;transform:rotate(45deg)}
+    .zp-org{font-size:13px;color:#5d8086;text-align:right;line-height:1.5}
+    .zp-title{position:relative;z-index:2;margin:14px 0 6px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#0d3a44}
+    .zp-title em{font-style:normal;color:#0e8f98}
+    .zp-slogan{position:relative;z-index:2;font-size:13px;color:#6d9499;letter-spacing:2px}
     .zp-pill{position:relative;z-index:2;display:inline-block;margin-top:10px;padding:5px 14px;border-radius:999px;
-      background:#1654d6;color:#fff;font-size:13px;font-weight:700;letter-spacing:.5px}
+      background:#0e8f98;color:#fff;font-size:13px;font-weight:700;letter-spacing:.5px}
     .zp-bars{position:absolute;left:0;right:0;bottom:0;height:74px;display:flex;align-items:flex-end;gap:6px;
       padding:0 16px;opacity:.22;z-index:1}
-    .zp-bars span{flex:1;background:linear-gradient(180deg,#2b7bff,#a8c8ff);border-radius:3px 3px 0 0}
-    .zp-tags{position:relative;z-index:2;margin-top:10px;font-size:12px;color:#8ea0bd;letter-spacing:3px}
-    .zp-card{background:#fff;border-radius:14px;margin-top:14px;padding:16px 20px;box-shadow:0 2px 10px rgba(24,58,120,.05)}
+    .zp-bars span{flex:1;background:linear-gradient(180deg,#2bb3c8,#b6eaea);border-radius:3px 3px 0 0}
+    .zp-tags{position:relative;z-index:2;margin-top:10px;font-size:12px;color:#7da3a9;letter-spacing:3px}
+    .zp-card{background:#fff;border-radius:14px;margin-top:14px;padding:16px 20px;box-shadow:0 2px 10px rgba(14,86,96,.06)}
     .zp-row{display:flex;gap:14px}
-    .zp-num{font-size:24px;font-weight:800;color:#1654d6;line-height:1.1;font-style:italic;min-width:42px}
+    .zp-num{font-size:24px;font-weight:800;color:#0e8f98;line-height:1.1;font-style:italic;min-width:42px}
     .zp-body{flex:1;min-width:0}
-    .zp-card h3{margin:0 0 6px;font-size:17px;font-weight:700;line-height:1.45;color:#13294f}
-    .zp-card p{margin:0;font-size:13px;line-height:1.7;color:#4d5f7e}
-    .zp-why{margin-top:10px;padding:9px 12px;border-left:3px solid #1654d6;background:#eef4ff;border-radius:0 8px 8px 0;
-      font-size:12.5px;line-height:1.65;color:#33496f}
-    .zp-why b{color:#1654d6;font-weight:700}
-    .zp-sum{background:linear-gradient(135deg,#123a9c,#1e63da);color:#fff;border-radius:14px;margin-top:14px;padding:18px 22px}
+    .zp-card h3{margin:0 0 6px;font-size:17px;font-weight:700;line-height:1.45;color:#0f3741}
+    .zp-card p{margin:0;font-size:13px;line-height:1.7;color:#47656d}
+    .zp-why{margin-top:10px;padding:9px 12px;border-left:3px solid #0e8f98;background:#e7f7f6;border-radius:0 8px 8px 0;
+      font-size:12.5px;line-height:1.65;color:#2b565d}
+    .zp-why b{color:#0e8f98;font-weight:700}
+    .zp-sum{background:linear-gradient(135deg,#0b5d6c,#11909d);color:#fff;border-radius:14px;margin-top:14px;padding:18px 22px}
     .zp-sum h3{margin:0 0 10px;font-size:17px;font-weight:800}
     .zp-sum ol{margin:0;padding-left:20px}
-    .zp-sum li{font-size:13px;line-height:1.7;margin-bottom:6px;color:#e8f0ff}
-    .zp-foot{margin-top:14px;text-align:center;font-size:11px;line-height:1.7;color:#8495b2}
-    .zp-empty{padding:60px 20px;text-align:center;color:#8495b2;font-size:14px}
+    .zp-sum li{font-size:13px;line-height:1.7;margin-bottom:6px;color:#e2f8f6}
+    .zp-foot{margin-top:14px;text-align:center;font-size:11px;line-height:1.7;color:#73949a}
+    .zp-empty{padding:60px 20px;text-align:center;color:#73949a;font-size:14px}
   </style>
   <div class="zp-head">
     <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}</div>
@@ -212,7 +212,7 @@
     <div class="zp-body">
       <h3>${esc(it.title)}</h3>
       ${(!compact && it.body && it.body !== it.title) ? `<p>${esc(it.body)}</p>` : ''}
-      ${it.why ? `<div class="zp-why"><b>关键词：</b>${esc(cut(it.why, 150))}</div>` : ''}
+      ${it.why ? `<div class="zp-why"><b>关键信号：</b>${esc(cut(it.why, 150))}</div>` : ''}
     </div>
   </div></div>`).join('') : '<div class="zp-empty">所选时间范围内暂无简报内容</div>'}
   ${hi.length ? `
@@ -297,7 +297,7 @@
           <option value="3">3 条</option><option value="4" selected>4 条</option>
           <option value="6">6 条</option><option value="12">12 条</option><option value="all">全部</option>
         </select></label>
-        <label class="zp-check"><input type="checkbox" id="zpCompact" checked> 精简朋友圈版（标题＋关键词）</label>
+        <label class="zp-check"><input type="checkbox" id="zpCompact" checked> 精简朋友圈版（标题＋关键信号）</label>
       </div>
       <div class="modal-b zp-modal-b"><div class="zp-preview" id="zpPreview"></div></div>
       <div class="modal-f zp-modal-f">
@@ -372,7 +372,7 @@
         ? (state.opts.from === state.opts.to ? fmtDot(state.opts.from) : `${fmtDot(state.opts.from)} — ${fmtDot(state.opts.to || state.opts.from)}`)
         : (parsed.dateISO || '');
       const md = `# Zeto时事资讯周报（${pill}）\n\n` + (list.length
-        ? list.map((it, i) => `## ${String(i + 1).padStart(2, '0')} ${it.title}\n\n${it.why ? `关键词：${it.why}` : it.body}`).join('\n\n')
+        ? list.map((it, i) => `## ${String(i + 1).padStart(2, '0')} ${it.title}\n\n${it.why ? `关键信号：${it.why}` : it.body}`).join('\n\n')
         : '所选时间范围内暂无简报内容') + '\n\n内容由 Zeto工作智能体 依据官方公开信息整理，仅供内部参考。\n';
       downloadMd(baseName + '.md', md);
     };
