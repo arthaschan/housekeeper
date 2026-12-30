@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const LOGO_SRC = 'logo.png?v=4.8.12';
+  const LOGO_SRC = 'logo.png?v=4.8.13';
   let logoDataUri = '';
   // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
   async function ensureLogo() {
@@ -163,7 +163,7 @@
     return `
 <div class="zposter" xmlns="http://www.w3.org/1999/xhtml">
   <style>
-    .zposter{width:750px;box-sizing:border-box;background:#e9f8f4;padding:22px 20px 26px;
+    .zposter{width:750px;box-sizing:border-box;background:rgba(255,255,255,.62);padding:22px 20px 26px;
       font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#000}
     .zp-head{position:relative;overflow:hidden;background:#fff;border-radius:14px;padding:18px 22px 16px;
       box-shadow:0 2px 10px rgba(11,120,100,.09)}
@@ -268,7 +268,7 @@
         c.width = Math.round(750 * (scale || 2));
         c.height = Math.round(h * (scale || 2));
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#e9f8f4';
+        ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, c.width, c.height);
         ctx.scale(scale || 2, scale || 2);
         ctx.drawImage(img, 0, 0, 750, h);
@@ -360,7 +360,7 @@
       if (!html) { toast('请等待内容加载完成', true); return; }
       const doc = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
         + '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        + '<title>' + esc(baseName) + '</title></head><body style="margin:0;background:#e9f8f4">'
+        + '<title>' + esc(baseName) + '</title></head><body style="margin:0;background:#ffffff">'
         + html + '</body></html>';
       downloadBlob(new Blob([doc], { type: 'text/html;charset=utf-8' }), baseName + '.html');
       toast('HTML 海报已下载');
