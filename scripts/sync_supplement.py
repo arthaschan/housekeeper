@@ -184,6 +184,32 @@ def upload_md_archive(host: str, user: str, password: str,
     print(f"[sync] md 打包上传 {len(md_jobs)} 个 → {dest}", flush=True)
 
 
+_READBACK_SCRIPT = """\
+import json, sqlite3
+titles = json.load(open('/tmp/_hk_titles.json', encoding='utf-8'))
+db = sqlite3.connect('/opt/housekeeper/data/workstation.db')
+by = {t: i for i, t in db.execute('SELECT id, title FROM document')}
+print(json.dumps({t: by[t] for t in titles if t in by}, ensure_ascii=False))
+"""
+
+
+def read_doc_ids(ssh, sftp, titles: list[str]) -> dict[str, str]:
+    """按标题回读 doc_id。
+
+    标题清单走 SFTP 临时文件而不是拼进 `python -c` 命令行：补录上千篇时
+    命令行会超过 180KB，远端 sshd 通道直接卡死（无输出、不退出）。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td) / "titles.json"
+        sp = Path(td) / "readback.py"
+        tp.write_text(json.dumps(titles, ensure_ascii=False), encoding="utf-8")
+        sp.write_text(_READBACK_SCRIPT, encoding="utf-8")
+        sftp.put(str(tp), "/tmp/_hk_titles.json")
+        sftp.put(str(sp), "/tmp/_hk_readback.py")
+    raw = run(ssh, f"cd {REMOTE_BASE} && .venv/bin/python /tmp/_hk_readback.py").strip()
+    return json.loads(raw)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="同步补录 md/PDF 到服务器并更新 PDF 关联")
     ap.add_argument("--host", default=os.environ.get("HK_HOST", ""))
@@ -246,20 +272,7 @@ def main() -> int:
                          f'--kind training --dir "corpus/培训知识库/{cat}"'), flush=True)
 
         # 无论是否执行 import，都按标题回读 doc_id（便于分步重试）
-        wanted = [d["title"] for d in docs]
-        payload = json.dumps(wanted, ensure_ascii=False)
-        script = (
-            "import json, sqlite3; "
-            f"titles=json.loads({json.dumps(payload)}); "
-            f"conn=sqlite3.connect('{REMOTE_BASE}/data/workstation.db'); "
-            "out={}; "
-            "cur=conn.execute('SELECT id,title FROM document'); "
-            "by={r[1]:r[0] for r in cur}; "
-            "out={t:by[t] for t in titles if t in by}; "
-            "print(json.dumps(out,ensure_ascii=False))"
-        )
-        raw = run(c, f"cd {REMOTE_BASE} && .venv/bin/python -c {json.dumps(script)}").strip()
-        by_title = json.loads(raw)
+        by_title = read_doc_ids(c, sftp, [d["title"] for d in docs])
         for d in docs:
             d["doc_id"] = by_title.get(d["title"], "")
         rp.write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
