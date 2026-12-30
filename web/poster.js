@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const LOGO_SRC = 'logo.png?v=4.8.2';
+  const LOGO_SRC = 'logo.png?v=4.8.3';
   let logoDataUri = '';
   // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
   async function ensureLogo() {
@@ -164,38 +164,38 @@
 <div class="zposter" xmlns="http://www.w3.org/1999/xhtml">
   <style>
     .zposter{width:750px;box-sizing:border-box;background:#e9f8f4;padding:22px 20px 26px;
-      font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#0c3a38}
+      font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#000}
     .zp-head{position:relative;overflow:hidden;background:#fff;border-radius:14px;padding:18px 22px 16px;
       box-shadow:0 2px 10px rgba(11,120,100,.09)}
     .zp-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
-    .zp-mark{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#0e9e8c}
+    .zp-mark{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#000}
     .zp-mark .zp-logo{height:28px;width:auto;display:block;flex:none}
     .zp-mark i{display:inline-block;width:8px;height:8px;border-radius:2px;background:#0e9e8c;transform:rotate(45deg)}
-    .zp-org{font-size:13px;color:#5b8780;text-align:right;line-height:1.5}
-    .zp-title{position:relative;z-index:2;margin:14px 0 6px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#0b3c3a}
-    .zp-title em{font-style:normal;color:#0e9e8c}
-    .zp-slogan{position:relative;z-index:2;font-size:13px;color:#6a9690;letter-spacing:2px}
+    .zp-org{font-size:13px;color:#000;text-align:right;line-height:1.5}
+    .zp-title{position:relative;z-index:2;margin:14px 0 6px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#000}
+    .zp-title em{font-style:normal;color:#000}
+    .zp-slogan{position:relative;z-index:2;font-size:13px;color:#000;letter-spacing:2px}
     .zp-pill{position:relative;z-index:2;display:inline-block;margin-top:10px;padding:5px 14px;border-radius:999px;
       background:linear-gradient(90deg,#0f9e8c,#2fa36b);color:#fff;font-size:13px;font-weight:700;letter-spacing:.5px}
     .zp-bars{position:absolute;left:0;right:0;bottom:0;height:74px;display:flex;align-items:flex-end;gap:6px;
       padding:0 16px;opacity:.26;z-index:1}
     .zp-bars span{flex:1;background:linear-gradient(180deg,#22b8a2,#b9efe0);border-radius:3px 3px 0 0}
-    .zp-tags{position:relative;z-index:2;margin-top:10px;font-size:12px;color:#7aa6a0;letter-spacing:3px}
+    .zp-tags{position:relative;z-index:2;margin-top:10px;font-size:12px;color:#000;letter-spacing:3px}
     .zp-card{background:#fff;border-radius:14px;margin-top:14px;padding:16px 20px;box-shadow:0 2px 10px rgba(11,120,100,.07)}
     .zp-row{display:flex;gap:14px}
-    .zp-num{font-size:24px;font-weight:800;color:#0e9e8c;line-height:1.1;font-style:italic;min-width:42px}
+    .zp-num{font-size:24px;font-weight:800;color:#000;line-height:1.1;font-style:italic;min-width:42px}
     .zp-body{flex:1;min-width:0}
-    .zp-card h3{margin:0 0 6px;font-size:17px;font-weight:700;line-height:1.45;color:#0c3a38}
-    .zp-card p{margin:0;font-size:13px;line-height:1.7;color:#416460}
+    .zp-card h3{margin:0 0 6px;font-size:17px;font-weight:700;line-height:1.45;color:#000}
+    .zp-card p{margin:0;font-size:13px;line-height:1.7;color:#000}
     .zp-why{margin-top:10px;padding:9px 12px;border-left:3px solid #14a58f;background:#e4f6ef;border-radius:0 8px 8px 0;
-      font-size:12.5px;line-height:1.65;color:#26564f}
-    .zp-why b{color:#0c9585;font-weight:700}
+      font-size:12.5px;line-height:1.65;color:#000}
+    .zp-why b{color:#000;font-weight:700}
     .zp-sum{background:linear-gradient(135deg,#0b6560,#12a385);color:#fff;border-radius:14px;margin-top:14px;padding:18px 22px}
     .zp-sum h3{margin:0 0 10px;font-size:17px;font-weight:800;color:#fff}
     .zp-sum ol{margin:0;padding-left:20px}
     .zp-sum li{font-size:13px;line-height:1.7;margin-bottom:6px;color:#e3f9f1}
-    .zp-foot{margin-top:14px;text-align:center;font-size:11px;line-height:1.7;color:#73a09a}
-    .zp-empty{padding:60px 20px;text-align:center;color:#73a09a;font-size:14px}
+    .zp-foot{margin-top:14px;text-align:center;font-size:11px;line-height:1.7;color:#000}
+    .zp-empty{padding:60px 20px;text-align:center;color:#000;font-size:14px}
   </style>
   <div class="zp-head">
     <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}Zeto</div>
