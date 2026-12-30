@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const LOGO_SRC = 'logo.png?v=4.8.6';
+  const LOGO_SRC = 'logo.png?v=4.8.7';
   let logoDataUri = '';
   // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
   async function ensureLogo() {
@@ -198,7 +198,7 @@
     .zp-empty{padding:60px 20px;text-align:center;color:#000;font-size:14px}
   </style>
   <div class="zp-head">
-    <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}Zeto</div>
+    <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}</div>
       <div class="zp-org">洞察全球变化 · 把握财富未来<br>Zeto工作智能体</div></div>
     <div class="zp-title"><em>Zeto</em>时事资讯周报</div>
     <div class="zp-slogan">监管 · 金融 · 科技</div>
