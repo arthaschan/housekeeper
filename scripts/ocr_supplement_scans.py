@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 import subprocess
@@ -98,7 +99,20 @@ def main() -> int:
         stats["待OCR"] += 1
     if args.limit:
         todos = todos[: args.limit]
-    print(f"[ocr] 待处理 {len(todos)}；统计 {dict(stats)}", flush=True)
+
+    # 跨产品镜像的扫描件内容完全相同（334 个文件只有 89 个唯一 md5）：
+    # 按服务器原件 md5 分组，每组只 OCR 一次，再把识别文本按各自「來源目錄」
+    # 写出独立 md / doc_id / pdf_links，既省 3.8 倍算力又保留完整目录归属。
+    groups: dict[str, list[dict]] = {}
+    for x in todos:
+        h = hashlib.md5(Path(x["_pdf"]).read_bytes()).hexdigest()
+        x["_md5"] = h
+        groups.setdefault(h, []).append(x)
+    reps = [v[0] for v in groups.values()]
+    stats["待OCR"] = len(todos)
+    stats["唯一原件"] = len(reps)
+    stats["镜像复用"] = len(todos) - len(reps)
+    print(f"[ocr] 待处理 {len(todos)} 篇 → 唯一原件 {len(reps)} 份；统计 {dict(stats)}", flush=True)
     if not args.apply:
         for x in todos[:10]:
             print("  ", x["title"][:110])
@@ -123,8 +137,8 @@ def main() -> int:
     failed: list[dict] = []
     t0 = time.time()
     batch_size = max(args.workers * 3, 6)
-    for start in range(0, len(todos), batch_size):
-        batch = todos[start : start + batch_size]
+    for start in range(0, len(reps), batch_size):
+        batch = reps[start : start + batch_size]
         results: dict[str, tuple[str, int]] = {}
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             futs = {}
@@ -134,33 +148,36 @@ def main() -> int:
                                           max_pages=args.max_pages,
                                           dpi_scale=args.dpi_scale, enough=40)
                     return ocr_specific_redact(txt), npages
-                futs[pool.submit(job)] = x["pdf_rel"]
+                futs[pool.submit(job)] = x["_md5"]
             for f in as_completed(futs):
                 key = futs[f]
                 try:
                     results[key] = f.result()
                 except Exception as e:  # noqa: BLE001
-                    print(f"[ocr] 失败 {key[-60:]}: {str(e)[:120]}", flush=True)
+                    print(f"[ocr] 失败 {key[:12]}: {str(e)[:120]}", flush=True)
                     results[key] = ("", 0)
         for x in batch:
-            txt, npages = results.get(x["pdf_rel"], ("", 0))
+            txt, npages = results.get(x["_md5"], ("", 0))
             if len(txt.strip()) < args.min_chars:
-                failed.append({"pdf_rel": x["pdf_rel"], "title": x["title"],
-                               "chars": len(txt.strip()), "ocr_pages": npages})
+                for y in groups[x["_md5"]]:
+                    failed.append({"pdf_rel": y["pdf_rel"], "title": y["title"],
+                                   "chars": len(txt.strip()), "ocr_pages": npages})
                 continue
-            body = f"# 來源目錄：{x['pdf_rel']}\n\n{txt.strip()}"
-            Path(x["md_path"]).write_text(body, encoding="utf-8")
-            docs.append({
-                "doc_id": "",
-                "title": x["title"],
-                "md_rel": f"corpus/培训知识库/{cat}/{x['title']}.md",
-                "pdf_rel": x["pdf_rel"],
-                "src_rel": x["src_rel"],
-                "chars": len(txt.strip()),
-                "ocr_pages": npages,
-            })
-        print(f"[ocr] {min(start + batch_size, len(todos))}/{len(todos)} | "
-              f"成文 {len(docs)} | 失败 {len(failed)} | {time.time()-t0:.0f}s", flush=True)
+            for y in groups[x["_md5"]]:
+                body = f"# 來源目錄：{y['pdf_rel']}\n\n{txt.strip()}"
+                Path(y["md_path"]).write_text(body, encoding="utf-8")
+                docs.append({
+                    "doc_id": "",
+                    "title": y["title"],
+                    "md_rel": f"corpus/培训知识库/{cat}/{y['title']}.md",
+                    "pdf_rel": y["pdf_rel"],
+                    "src_rel": y["src_rel"],
+                    "chars": len(txt.strip()),
+                    "ocr_pages": npages,
+                    "md5": y["_md5"],
+                })
+        print(f"[ocr] 唯一原件 {min(start + batch_size, len(reps))}/{len(reps)} | "
+              f"成文 {len(docs)}/{len(todos)} | 失败 {len(failed)} | {time.time()-t0:.0f}s", flush=True)
 
     out = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
