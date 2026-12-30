@@ -108,12 +108,12 @@ def match_folders(query: str) -> FolderMatch | None:
         doc_prefixes[r["id"]] = pres
         for p in pres:
             # 路径段出现在提问里：取整段；提问本身是产品名、被更长路径包含：
-            # 只取被提问覆盖的公共前缀，不能把 p 的后半段文件名也算进匹配，
-            # 否则纯产品目录名会被收窄成单篇文件（线上 AVPU 踩过）。
+            # 截到提问覆盖的最后一字为止，既不含后半段具体文件名（避免收窄成单篇），
+            # 也保留提问之前的系列前缀（兼容用户省略系列名的问法）。
             if p in qn:
                 common = p
             elif qn in p and len(qn) >= 12:
-                common = qn
+                common = p[: p.find(qn) + len(qn)]
             else:
                 continue
             if len(common) > best_len:
@@ -124,6 +124,6 @@ def match_folders(query: str) -> FolderMatch | None:
         return None
     doc_ids = {
         did for did, pres in doc_prefixes.items()
-        if any(p.startswith(best_prefix) for p in pres)
+        if any(best_prefix in p for p in pres)
     }
     return FolderMatch(doc_ids=doc_ids, prefix=best_prefix, length=best_len) if doc_ids else None

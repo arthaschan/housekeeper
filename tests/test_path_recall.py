@@ -50,12 +50,22 @@ def test_folder_query_prioritizes_original_documents(client):
                     + "AIA健康系列 AIA自願醫保尊耀計劃(AVPU)(附加契約)",
         )
         docs.append(noisy["doc_id"])
+        base = ingest_document(
+            tenant_id=sp["tenant_id"], space_id=sp["id"],
+            title="[AIA_健康系列] AIA自願醫保尊耀計劃(AVPU)(基本計劃)__保單契約__(2024年4月) 保障表.md",
+            content="基本計劃保障表：保障項目以本表所列為準。",
+        )
+        docs.append(base["doc_id"])
 
         m = match_folders(search_core(strip_fillers(q)))
         assert m is not None, "产品目录名应命中目录定向召回"
         assert "aia自愿医保尊耀计划avpu附加契约" in m.prefix
         assert rider["doc_id"] in m.doc_ids and rider2["doc_id"] in m.doc_ids
-        assert noisy["doc_id"] not in m.doc_ids
+        assert noisy["doc_id"] not in m.doc_ids and base["doc_id"] not in m.doc_ids
+        # 省略系列名的产品目录提问同样应命中整目录
+        short = "AIA自願醫保尊耀計劃(AVPU)(附加契約)"
+        m2 = match_folders(search_core(strip_fillers(short)))
+        assert m2 is not None and rider["doc_id"] in m2.doc_ids and rider2["doc_id"] in m2.doc_ids
         # 泛泛提问不应触发目录模式
         assert match_folders("AIA 医疗险理赔需要什么文件") is None
 
