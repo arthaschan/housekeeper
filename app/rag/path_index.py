@@ -114,6 +114,8 @@ def match_folders(query: str) -> FolderMatch | None:
 
     best_len = 0
     best_prefix = ""
+    exact_p, exact_len = "", 0   # 提问完整包含目录前缀（最可信）
+    part_p, part_len = "", 0     # 提问只是路径前缀的一段（截到提问末尾）
     doc_prefixes: dict[str, set[str]] = {}
     for r in _meta_rows():
         pres = set(path_prefixes(r["title"], r["source_uri"]))
@@ -123,13 +125,16 @@ def match_folders(query: str) -> FolderMatch | None:
             # 截到提问覆盖的最后一字为止，既不含后半段具体文件名（避免收窄成单篇），
             # 也保留提问之前的系列前缀（兼容用户省略系列名的问法）。
             if p in qn:
-                common = p
+                if len(p) >= 12 and len(p) > exact_len:
+                    exact_p, exact_len = p, len(p)
             elif qn in p and len(qn) >= 12:
                 common = p[: p.find(qn) + len(qn)]
-            else:
-                continue
-            if len(common) > best_len:
-                best_len, best_prefix = len(common), common
+                if len(common) > part_len:
+                    part_p, part_len = common, len(common)
+    # 优先用「提问完整包含目录前缀」的匹配：同名产品的旧镜像目录标题里可能夹带
+    # 限定词（如 [友扣稅]），按最长部分匹配会把目录收窄到 1 篇旧文档；
+    # 完整包含的匹配不会被这种夹带带偏。没有时才退回截断后的部分匹配。
+    best_prefix, best_len = (exact_p, exact_len) if exact_len else (part_p, part_len)
 
     # 至少 12 个规范字，且包含产品代号或产品/条款实体词，避免泛泛提问走目录模式
     if best_len < 12 or not _ENTITY_RE.search(best_prefix):

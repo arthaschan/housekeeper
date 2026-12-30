@@ -91,6 +91,26 @@ def test_title_hierarchy_takes_precedence_over_alias(monkeypatch):
     assert "doc_unrelated_generic_memo" not in m.doc_ids
 
 
+def test_legacy_mirror_qualifier_does_not_hijack_folder(monkeypatch):
+    """旧镜像目录标题夹带限定词（[友扣稅]）时，不能把产品目录收窄到那 1 篇旧文档。"""
+    rows = [{
+        "id": "doc_legacy",
+        "title": "[AIA_健康系列] [友扣稅] AIA自願醫保靈活計劃(AVFR) (附加契約)__產品資料冊 _ 通告__通告",
+        "source_uri": "",
+    }]
+    rows += [{
+        "id": f"doc_new_{i}",
+        "title": "[AIA_健康系列] AIA自願醫保靈活計劃(AVFR) (附加契約)__保單契約__條款",
+        "source_uri": "",
+    } for i in range(5)]
+    monkeypatch.setattr(path_index, "_meta_rows", lambda: rows)
+    m = path_index.match_folders(search_core(strip_fillers(
+        "AIA自願醫保靈活計劃(AVFR)(附加契約)")))
+    assert m is not None
+    assert {f"doc_new_{i}" for i in range(5)} <= m.doc_ids
+    assert "doc_legacy" in m.doc_ids  # 同产品的旧目录文档仍属该产品
+
+
 def test_pdf_link_falls_back_to_same_md5_original(monkeypatch, tmp_path):
     rel = "aia/危疾/「愛伴航」保險計劃2 (OYS2)/產品小冊子/a.pdf"
     target = tmp_path / rel
