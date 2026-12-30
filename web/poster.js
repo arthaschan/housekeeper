@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const LOGO_SRC = 'logo.png?v=4.7.0';
+  const LOGO_SRC = 'logo.png?v=4.7.1';
   let logoDataUri = '';
   // SVG foreignObject 渲染 PNG 时不加载外链图片，海报内嵌 data URI 保证预览/PNG/HTML 一致
   async function ensureLogo() {
@@ -42,14 +42,32 @@
     return t.length > n ? t.slice(0, n).replace(/[，、,；;：:\s]+$/, '') + '…' : t;
   }
 
+  function fmtDot(iso) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.replace(/-/g, '.') : '';
+  }
+
+  function shiftISO(iso, days) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+    const d = new Date(iso + 'T00:00:00');
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function isoWeek(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return { start: '', end: '' };
+    const d = new Date(iso + 'T00:00:00');
+    const wd = (d.getDay() + 6) % 7; // 周一 = 0
+    return { start: shiftISO(iso, -wd), end: shiftISO(iso, 6 - wd) };
+  }
+
   // 把简报 Markdown 拆成「板块 → 条目（事实 / 原文链接 / 对团队意味着什么）」
-  function parseBrief(md) {
+  function parseBrief(md, fallbackDate) {
     const src = String(md || '').replace(/\r\n/g, '\n');
     const titleMatch = src.match(/^#\s+(.+)$/m);
     const dateMatch = (titleMatch ? titleMatch[1] : src).match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
     const dateISO = dateMatch
       ? `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, '0')}-${String(dateMatch[3]).padStart(2, '0')}`
-      : '';
+      : (fallbackDate || '');
 
     const sections = [];
     let cur = null, last = null;
@@ -126,14 +144,21 @@
 
   const BARS = [28, 40, 34, 52, 44, 62, 48, 70, 56, 82, 64, 90, 72, 58, 78, 46, 66, 38, 54, 30, 44, 60, 36, 50];
 
-  // 海报 HTML：视觉对齐需求文档中的模板，品牌统一替换为 Zeto
-  function posterHtml(parsed, briefTitle) {
-    const items = parsed.items.slice(0, 12);
-    const hi = highlightsOf(parsed, 4);
-    const range = weekRange(parsed.dateISO);
-    const datePill = range.start && range.end
-      ? `${range.start} — ${range.end}`
-      : (parsed.dateISO || '');
+  // 海报 HTML：按导出文档 20261230 调整 logo 放大、去掉 logo 旁 Zeto 字样、解读标签改「关键词」、支持时间范围与精简版
+  function posterHtml(parsed, briefTitle, opts) {
+    const o = opts || {};
+    const all = o.items || parsed.items || [];
+    const limit = o.limit === 'all' ? 999 : (Number(o.limit) || 4);
+    const compact = o.compact !== false;
+    const items = all.slice(0, limit);
+    const hi = highlightsOf({ items }, 4);
+    let datePill = '';
+    if (o.from) {
+      datePill = o.from === o.to ? fmtDot(o.from) : `${fmtDot(o.from)} — ${fmtDot(o.to || o.from)}`;
+    } else {
+      const range = weekRange(parsed.dateISO);
+      datePill = range.start && range.end ? `${range.start} — ${range.end}` : (parsed.dateISO || '');
+    }
     const tag = esc((briefTitle || '').replace(/^.*?·\s*/, '').slice(0, 24)) || '港险与市场';
     return `
 <div class="zposter" xmlns="http://www.w3.org/1999/xhtml">
@@ -144,7 +169,7 @@
       box-shadow:0 2px 10px rgba(24,58,120,.06)}
     .zp-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
     .zp-mark{display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.5px;color:#1654d6}
-    .zp-mark .zp-logo{height:28px;width:auto;display:block;flex:none}
+    .zp-mark .zp-logo{height:44px;width:auto;display:block;flex:none}
     .zp-mark i{display:inline-block;width:8px;height:8px;border-radius:2px;background:#1654d6;transform:rotate(45deg)}
     .zp-org{font-size:13px;color:#6b7c99;text-align:right;line-height:1.5}
     .zp-title{position:relative;z-index:2;margin:14px 0 6px;font-size:30px;font-weight:800;letter-spacing:.5px;color:#122a5c}
@@ -170,9 +195,10 @@
     .zp-sum ol{margin:0;padding-left:20px}
     .zp-sum li{font-size:13px;line-height:1.7;margin-bottom:6px;color:#e8f0ff}
     .zp-foot{margin-top:14px;text-align:center;font-size:11px;line-height:1.7;color:#8495b2}
+    .zp-empty{padding:60px 20px;text-align:center;color:#8495b2;font-size:14px}
   </style>
   <div class="zp-head">
-    <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}Zeto</div>
+    <div class="zp-top"><div class="zp-mark">${logoDataUri ? `<img class="zp-logo" src="${logoDataUri}" alt="Zeto">` : '<i></i>'}</div>
       <div class="zp-org">洞察全球变化 · 把握财富未来<br>Zeto工作智能体</div></div>
     <div class="zp-title"><em>Zeto</em>时事资讯周报</div>
     <div class="zp-slogan">监管 · 金融 · 科技</div>
@@ -180,21 +206,39 @@
     <div class="zp-bars">${BARS.map((h) => `<span style="height:${h}%"></span>`).join('')}</div>
     <div class="zp-tags">${tag}</div>
   </div>
-  ${items.map((it, i) => `
+  ${items.length ? items.map((it, i) => `
   <div class="zp-card"><div class="zp-row">
     <div class="zp-num">${String(i + 1).padStart(2, '0')}</div>
     <div class="zp-body">
       <h3>${esc(it.title)}</h3>
-      ${it.body && it.body !== it.title ? `<p>${esc(it.body)}</p>` : ''}
-      ${it.why ? `<div class="zp-why"><b>对团队意味着什么：</b>${esc(cut(it.why, 150))}</div>` : ''}
+      ${(!compact && it.body && it.body !== it.title) ? `<p>${esc(it.body)}</p>` : ''}
+      ${it.why ? `<div class="zp-why"><b>关键词：</b>${esc(cut(it.why, 150))}</div>` : ''}
     </div>
-  </div></div>`).join('')}
+  </div></div>`).join('') : '<div class="zp-empty">所选时间范围内暂无简报内容</div>'}
   ${hi.length ? `
   <div class="zp-sum"><h3>★ 本期观点</h3><ol>
     ${hi.map((h) => `<li>${esc(h.why)}</li>`).join('')}
   </ol></div>` : ''}
   <div class="zp-foot">内容由 Zeto工作智能体 依据官方公开信息整理<br>仅供内部参考，不构成投资建议或产品推荐</div>
 </div>`;
+  }
+
+  // 按所选时间范围拉取多期简报并合并条目（同一条目的日期取其所属简报日期）
+  async function loadRangeItems(from, to) {
+    if (!from || !to) return [];
+    const list = await api('/api/intel/briefs');
+    const briefs = (list.items || []).filter((b) => b.brief_date && b.brief_date >= from && b.brief_date <= to);
+    briefs.sort((a, b) => String(b.brief_date).localeCompare(String(a.brief_date)));
+    const details = await Promise.all(briefs.map(async (b) => {
+      try {
+        const d = await api('/api/intel/briefs/' + encodeURIComponent(b.id));
+        return parseBrief(d.content_md || '', b.brief_date).items.map((it) => Object.assign({}, it, {
+          date: b.brief_date,
+          briefTitle: d.title || b.title || '',
+        }));
+      } catch (_) { return []; }
+    }));
+    return details.reduce((a, x) => a.concat(x), []);
   }
 
   function downloadBlob(blob, name) {
@@ -238,11 +282,24 @@
   async function openExportModal(brief) {
     await ensureLogo();
     const parsed = parseBrief(brief.content_md || '');
-    const html = posterHtml(parsed, brief.title || '');
-    const baseName = `Zeto时事资讯周报-${parsed.dateISO || '导出'}`;
+    const today = new Date();
+    const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const wk = isoWeek(parsed.dateISO || todayISO);
+    const defFrom = wk.start || todayISO;
+    const defTo = wk.end || todayISO;
     openModal(`
       <div class="modal-h"><h3>导出海报 · Zeto 模板</h3><button class="x" data-close>×</button></div>
-      <div class="modal-b zp-modal-b"><div class="zp-preview" id="zpPreview">${html}</div></div>
+      <div class="zp-tools">
+        <label>时间范围 <input type="date" id="zpFrom" value="${defFrom}"></label>
+        <span class="sep">至</span>
+        <label><input type="date" id="zpTo" value="${defTo}"></label>
+        <label>条数 <select id="zpLimit">
+          <option value="3">3 条</option><option value="4" selected>4 条</option>
+          <option value="6">6 条</option><option value="12">12 条</option><option value="all">全部</option>
+        </select></label>
+        <label class="zp-check"><input type="checkbox" id="zpCompact" checked> 精简朋友圈版（标题＋关键词）</label>
+      </div>
+      <div class="modal-b zp-modal-b"><div class="zp-preview" id="zpPreview"></div></div>
       <div class="modal-f zp-modal-f">
         <button class="btn ghost" id="zpMd">导出 Markdown</button>
         <button class="btn ghost" id="zpHtml">下载 HTML</button>
@@ -250,16 +307,46 @@
       </div>`);
     // 预览按弹窗宽度等比缩放，保持 750px 设计稿不被挤变形
     const box = $('#zpPreview');
-    const node = box.querySelector('.zposter');
     const fit = () => {
+      const node = box.querySelector('.zposter');
+      if (!node) return;
       const w = Math.min(360, Math.max(260, box.clientWidth - 4));
       node.style.transformOrigin = 'top left';
       node.style.transform = `scale(${w / 750})`;
       box.style.height = Math.ceil(node.offsetHeight * (w / 750)) + 'px';
     };
-    fit();
+    let html = '';
+    let baseName = 'Zeto时事资讯周报';
+    let state = { items: [], opts: {} };
+    let seq = 0;
+    const render = async () => {
+      const my = ++seq;
+      let from = $('#zpFrom').value;
+      let to = $('#zpTo').value;
+      if (from && to && from > to) { const t = from; from = to; to = t; $('#zpFrom').value = from; $('#zpTo').value = to; }
+      const opts = { from, to, limit: $('#zpLimit').value, compact: $('#zpCompact').checked };
+      box.innerHTML = '<div class="zp-loading">正在按所选时间整理内容…</div>';
+      try {
+        const items = await loadRangeItems(from, to);
+        if (my !== seq) return;
+        state = { items, opts };
+        html = posterHtml({ dateISO: from, title: brief.title || '' }, brief.title || '', Object.assign({}, opts, { items }));
+        baseName = `Zeto时事资讯周报-${from === to ? from : (from + '_' + to)}`;
+        box.innerHTML = html;
+        fit();
+      } catch (e) {
+        if (my !== seq) return;
+        box.innerHTML = `<div class="zp-empty">内容加载失败：${esc(e.message || '请稍后重试')}</div>`;
+      }
+    };
+    ['#zpFrom', '#zpTo', '#zpLimit', '#zpCompact'].forEach((s) => {
+      $(s).addEventListener('change', render);
+    });
     window.addEventListener('resize', fit, { once: true });
+    render();
     $('#zpPng').onclick = async () => {
+      const node = box.querySelector('.zposter');
+      if (!node) { toast('请等待内容加载完成', true); return; }
       const btn = $('#zpPng');
       btn.disabled = true; btn.textContent = '生成中…';
       try {
@@ -270,6 +357,7 @@
       btn.disabled = false; btn.textContent = '下载 PNG 海报';
     };
     $('#zpHtml').onclick = () => {
+      if (!html) { toast('请等待内容加载完成', true); return; }
       const doc = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
         + '<meta name="viewport" content="width=device-width,initial-scale=1">'
         + '<title>' + esc(baseName) + '</title></head><body style="margin:0;background:#f2f6fc">'
@@ -277,8 +365,18 @@
       downloadBlob(new Blob([doc], { type: 'text/html;charset=utf-8' }), baseName + '.html');
       toast('HTML 海报已下载');
     };
-    $('#zpMd').onclick = () => downloadMd((brief.title || baseName) + '.md', brief.content_md || '');
+    $('#zpMd').onclick = () => {
+      const limit = state.opts.limit === 'all' ? 999 : (Number(state.opts.limit) || 4);
+      const list = state.items.slice(0, limit);
+      const pill = state.opts.from
+        ? (state.opts.from === state.opts.to ? fmtDot(state.opts.from) : `${fmtDot(state.opts.from)} — ${fmtDot(state.opts.to || state.opts.from)}`)
+        : (parsed.dateISO || '');
+      const md = `# Zeto时事资讯周报（${pill}）\n\n` + (list.length
+        ? list.map((it, i) => `## ${String(i + 1).padStart(2, '0')} ${it.title}\n\n${it.why ? `关键词：${it.why}` : it.body}`).join('\n\n')
+        : '所选时间范围内暂无简报内容') + '\n\n内容由 Zeto工作智能体 依据官方公开信息整理，仅供内部参考。\n';
+      downloadMd(baseName + '.md', md);
+    };
   }
 
-  global.ZetoPoster = { parseBrief, highlightsOf, highlightsHtml, posterHtml, openExportModal };
+  global.ZetoPoster = { parseBrief, highlightsOf, highlightsHtml, posterHtml, loadRangeItems, openExportModal };
 })(window);
