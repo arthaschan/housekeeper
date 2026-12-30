@@ -21,7 +21,10 @@ import argparse
 import json
 import os
 import posixpath
+import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -157,6 +160,30 @@ def upload_batch(host: str, user: str, password: str, jobs: list[tuple[Path, str
         raise RuntimeError(f"{label} 仍有 {len(todo)} 个文件未成功上传")
 
 
+def upload_md_archive(host: str, user: str, password: str,
+                      md_jobs: list[tuple[Path, str]]) -> None:
+    """把大量小 md 打成一个 tar.gz 一次上传并远端解压（避免逐文件 SFTP 的 RTT 开销）。"""
+    if not md_jobs:
+        print("[sync] md：无待传文件", flush=True)
+        return
+    dest = posixpath.dirname(md_jobs[0][1])
+    with tempfile.TemporaryDirectory() as td:
+        archive = Path(td) / "batch_md.tgz"
+        with tarfile.open(archive, "w:gz") as tf:
+            for local, _ in md_jobs:
+                tf.add(local, arcname=local.name)
+        remote_tmp = "/tmp/_housekeeper_batch_md.tgz"
+        c, sftp = connect(host, user, password)
+        try:
+            mkdirs(sftp, dest)
+            sftp.put(str(archive), remote_tmp)
+            run(c, f"tar -xzf {remote_tmp} -C {dest} && rm -f {remote_tmp}", timeout=600)
+        finally:
+            sftp.close()
+            c.close()
+    print(f"[sync] md 打包上传 {len(md_jobs)} 个 → {dest}", flush=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="同步补录 md/PDF 到服务器并更新 PDF 关联")
     ap.add_argument("--host", default=os.environ.get("HK_HOST", ""))
@@ -187,9 +214,29 @@ def main() -> int:
                 for item, src_rel, pdf_rel in pdf_entries]
 
     if "md" in steps:
-        upload_batch(args.host, args.user, password, md_jobs, args.workers, "md")
+        upload_md_archive(args.host, args.user, password, md_jobs)
     if "pdf" in steps:
-        upload_batch(args.host, args.user, password, pdf_jobs, args.workers, "PDF")
+        # 复用已验证的分块流水线上传器（8 并发、断点跳过、网络盘自动重连）
+        pdf_prefix = f"{REMOTE_BASE}/corpus/原始PDF/"
+        items = [{
+            "rel": remote.replace(pdf_prefix, "", 1),
+            "size": local.stat().st_size,
+            "md5": "",
+            "root": remote.replace(pdf_prefix, "", 1).split("/", 1)[0],
+        } for local, remote in pdf_jobs]
+        mpath = ROOT / "data" / "_batch_pdf_manifest.json"
+        lpath = ROOT / "data" / "_batch_pdf_links.json"
+        mpath.write_text(json.dumps({"items": items}, ensure_ascii=False), encoding="utf-8")
+        lpath.write_text(json.dumps({f"k{i}": it["rel"] for i, it in enumerate(items)},
+                                    ensure_ascii=False), encoding="utf-8")
+        env = dict(os.environ, HK_PASS=password)
+        subprocess.run([
+            sys.executable, "-m", "scripts.upload_pdfs",
+            "--host", args.host, "--user", args.user, "--only-linked",
+            "--manifest", str(mpath), "--links", str(lpath),
+            "--workers", str(args.workers),
+            "--failed-log", "data/_batch_pdf_failed.json",
+        ], cwd=str(ROOT), env=env, check=True)
 
     c, sftp = connect(args.host, args.user, password)
     try:

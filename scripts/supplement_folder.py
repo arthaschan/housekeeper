@@ -100,8 +100,27 @@ def mirror_md_index() -> dict[tuple[str, int], str]:
     return out
 
 
+def safe_title(title: str, max_bytes: int = 200) -> str:
+    """限制标题 UTF-8 字节长度，避免 ext4/NTFS 的 255 字节文件名上限。"""
+    if len((title + ".md").encode("utf-8")) <= max_bytes:
+        return title
+    suffix = "_" + hashlib.sha1(title.encode("utf-8")).hexdigest()[:8]
+    budget = max_bytes - len((suffix + ".md").encode("utf-8"))
+    b = title.encode("utf-8")[:budget]
+    while True:
+        try:
+            return b.decode("utf-8") + suffix
+        except UnicodeDecodeError:
+            b = b[:-1]
+
+
 def collect(src: Path) -> list[tuple[Path, str, str]]:
-    """返回 [(路径, 子目录, 原文件名)]，只取 2 层以上的 PDF / HTML。"""
+    """返回 [(路径, 相对子目录, 原文件名)]，只取至少一层子目录的 PDF / HTML。
+
+    子目录保留完整层级（`附加契約/AIA自願醫保尊耀計劃`），不再只取第一层：
+    部分产品的「附加契約」下还有二层子目录（30 个附加契约产品），若只取第一层，
+    标题会丢掉真实归属、`pdf_rel` 与磁盘路径不符。
+    """
     out: list[tuple[Path, str, str]] = []
     for p in sorted(src.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in {".pdf", ".html"}:
@@ -111,7 +130,7 @@ def collect(src: Path) -> list[tuple[Path, str, str]]:
         rel = p.relative_to(src)
         if len(rel.parts) < 2:
             continue
-        out.append((p, rel.parts[0], p.name))
+        out.append((p, rel.parent.as_posix(), p.name))
     return out
 
 
@@ -158,9 +177,12 @@ def main() -> int:
 
     docs: list[dict] = []
     skipped: list[dict] = []
+    sub_counter: Counter[str] = Counter()
     for p, sub, name in files:
         stem = p.stem
-        title = f"{args.title_prefix} {args.product}__{sub}__{stem}"
+        # `__` 表达目录层级：产品__第一层__第二层__文件名
+        sub_title = "__".join(sub.split("/"))
+        title = safe_title(f"{args.title_prefix} {args.product}__{sub_title}__{stem}")
         pdf_rel = f"{args.rel_prefix.strip('/')}/{sub}/{name}"
         txt = results.get(str(p), "")
         mirror = ""
@@ -180,6 +202,7 @@ def main() -> int:
         md_path = outdir / f"{title}.md"
         md_path.write_text(body, encoding="utf-8")
         digest = hashlib.sha256(body.encode()).hexdigest()[:32]
+        sub_counter[sub_title] += 1
         docs.append({
             "doc_id": "",
             "title": title,
@@ -200,7 +223,7 @@ def main() -> int:
         "category": args.category,
         "docs": docs,
         "skipped": skipped,
-        "subdirs": dict(Counter(d["title"].split("__")[1] for d in docs)),
+        "subdirs": dict(sub_counter),
     }
     rp = Path(args.report)
     rp.parent.mkdir(parents=True, exist_ok=True)
