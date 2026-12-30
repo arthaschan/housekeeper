@@ -877,7 +877,7 @@ a:hover { color: var(--red); }
 }
 .login-art {
   position: absolute; inset: 0;
-  background: url('login-bg.jpg?v=4.8.21') right center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.8.22') right center / cover no-repeat;
   pointer-events: none; z-index: 0;
 }
 .login-topbar {
@@ -1532,7 +1532,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
   background: #fbf9f5;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.8.21') right center / cover no-repeat;
+  background: url('login-bg.jpg?v=4.8.22') right center / cover no-repeat;
 }
 .login-topbar .brand-name { color: #5a3c2c; }
 .login-topbar .brand-mark.lg .logo,
@@ -1595,7 +1595,7 @@ html.mobile .login-stage { min-height: calc(100vh - 70px); padding: 16px 16px 28
 .app .main::before {
   content: ""; position: fixed; left: 232px; right: 0; top: 0; bottom: 0;
   z-index: -1;
-  background: url('workbench-corner.jpg?v=4.8.21') right bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.8.22') right bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .10) 20%, rgba(0, 0, 0, .55) 42%, #000 64%);
   opacity: .88;
@@ -1671,7 +1671,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar {
   background:
     linear-gradient(180deg, rgba(251, 248, 242, .98) 0%, rgba(251, 248, 242, .94) 36%, rgba(251, 248, 242, .48) 66%, rgba(251, 248, 242, .04) 100%),
-    url('workbench-corner.jpg?v=4.8.21') center bottom / 100% auto no-repeat,
+    url('workbench-corner.jpg?v=4.8.22') center bottom / 100% auto no-repeat,
     linear-gradient(180deg, #fbf8f2, #f5efe4);
 }
 .app .side-foot {
@@ -1691,7 +1691,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner.jpg?v=4.8.21') center bottom / auto 100% no-repeat;
+  background: url('workbench-corner.jpg?v=4.8.22') center bottom / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .16) 14%, #000 36%, #000 82%, transparent 100%);
   pointer-events: none;
@@ -1706,7 +1706,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 27%;
   bottom: 13%;
-  background: url('workbench-corner.jpg?v=4.8.21') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner.jpg?v=4.8.22') center bottom / 100% auto no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, .05) 20%, rgba(0, 0, 0, .42) 40%, #000 62%, #000 88%, transparent 100%);
 }
@@ -1724,7 +1724,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   position: absolute;
   left: 0; right: 0; top: 27%; bottom: 13%;
   z-index: 0;
-  background: url('workbench-corner-soft.png?v=4.8.21') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') center bottom / 100% auto no-repeat;
   pointer-events: none;
 }
 .app .sidebar > * { position: relative; z-index: 1; }
@@ -1756,7 +1756,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 6%;
   left: -9%;
   right: -9%;
-  background: url('workbench-corner-soft.png?v=4.8.21') center bottom / 118% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') center bottom / 118% auto no-repeat;
 }
 .app .topbar {
   background: linear-gradient(90deg, rgba(255, 253, 248, .96), rgba(250, 245, 235, .92));
@@ -1801,7 +1801,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 5%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.8.21') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right bottom / 108% auto no-repeat;
 }
 .app .cx-empty { padding: 26px 20px 12px; }
 .app .cx-empty h3 { font-size: 22px; margin-top: 12px; }
@@ -1815,7 +1815,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   bottom: 4%;
   left: 0;
   right: 0;
-  background: url('workbench-corner-soft.png?v=4.8.21') center bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') center bottom / 100% auto no-repeat;
 }
 
 /* ==================== v4.1.4 封面对话框透明玻璃，呼应封面玻璃面板 ==================== */
@@ -1844,12 +1844,12 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 22%;
   bottom: 4%;
-  background: url('workbench-corner-soft.png?v=4.8.21') right bottom / 112% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right bottom / 112% auto no-repeat;
 }
 
 /* ==================== v4.1.6 终稿：笔杆留边 + 玻璃高光呼应 + 链接对比 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.21') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right bottom / 108% auto no-repeat;
 }
 .login .login-card {
   background:
@@ -1894,21 +1894,21 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 16%;
   bottom: 11%;
-  background: url('workbench-corner-soft.png?v=4.8.21') right bottom / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right bottom / 108% auto no-repeat;
 }
 
 /* ==================== v4.2.0 完整毛笔清晰显示，不裁笔杆 ==================== */
 .app .sidebar::before {
   -webkit-mask-image: none !important;
   mask-image: none !important;
-  background: url('workbench-corner-soft.png?v=4.8.21') right 8px bottom / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right 8px bottom / 100% auto no-repeat;
 }
 
 /* ==================== v4.3.0 图片放大 + 毛笔靠边 + 内容上移 + 对话框不透明实底 ==================== */
 .app .sidebar::before {
   top: 8%;
   bottom: 6%;
-  background: url('workbench-corner-soft.png?v=4.8.21') right 0 bottom 46px / 114% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right 0 bottom 46px / 114% auto no-repeat;
 }
 .app .wb-chat,
 .app .wb-side .card {
@@ -1928,7 +1928,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 
 /* ==================== v4.4.1 侧栏换香港插画 + 保留完整毛笔，右下角不放图 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.21') right 0 bottom 46px / 114% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right 0 bottom 46px / 114% auto no-repeat;
 }
 .app .main::before { display: none !important; }
 
@@ -1936,23 +1936,23 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 .app .sidebar::before {
   top: 6%;
   bottom: 4%;
-  background: url('workbench-corner-soft.png?v=4.8.21') right 0 bottom 74px / 108% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right 0 bottom 74px / 108% auto no-repeat;
 }
 
 /* ==================== v4.4.3 香港插画精致化：完整入画、柔和投影、上移 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.21') right 8px bottom 118px / calc(100% - 16px) auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right 8px bottom 118px / calc(100% - 16px) auto no-repeat;
   filter: drop-shadow(0 10px 18px rgba(50, 160, 149, .12));
 }
 
 /* ==================== v4.4.4 空缺补齐 + 图片左右靠边 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.21') right 0 bottom 118px / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right 0 bottom 118px / 100% auto no-repeat;
 }
 
 /* ==================== v4.4.5 侧栏插画下移；v4.6.6 换上海外滩并收进菜单下方不压字 ==================== */
 .app .sidebar::before {
-  background: url('workbench-corner-soft.png?v=4.8.21') right 0 bottom 92px / 100% auto no-repeat;
+  background: url('workbench-corner-soft.png?v=4.8.22') right 0 bottom 92px / 100% auto no-repeat;
 }
 
 /* ==================== v4.4.6 对话框调成透明玻璃质感 ==================== */
@@ -1990,7 +1990,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   height: min(60vh, 520px);
   z-index: 0;
   pointer-events: none;
-  background: url('proposal-hk-bg.jpg?v=4.8.21') right bottom / cover no-repeat;
+  background: url('proposal-hk-bg.jpg?v=4.8.22') right bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
 }
@@ -2113,7 +2113,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 /* ==================== v4.4.9 AI 助手换标：云 → AI 玻璃质感标识 ==================== */
 .asst-av,
 .app .asst-av {
-  background: url('ai-avatar.png?v=4.8.21') center / cover no-repeat !important;
+  background: url('ai-avatar.png?v=4.8.22') center / cover no-repeat !important;
   color: transparent !important;
   font-size: 0 !important;
   box-shadow: none !important;
@@ -2137,7 +2137,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   z-index: 0;
   pointer-events: none;
   opacity: .78;
-  background: url('proposal-hk-bg.jpg?v=4.8.21') right bottom / cover no-repeat;
+  background: url('proposal-hk-bg.jpg?v=4.8.22') right bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
   mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .28) 18%, #000 46%);
 }
@@ -2150,7 +2150,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 /* ==================== v4.6.6 矮窗口回落：避免上海图塔尖压到「系统设置」 ==================== */
 @media (max-height: 820px) {
   .app .sidebar::before {
-    background: url('workbench-corner-soft.png?v=4.8.21') right 0 bottom 94px / 85% auto no-repeat;
+    background: url('workbench-corner-soft.png?v=4.8.22') right 0 bottom 94px / 85% auto no-repeat;
   }
 }
 
@@ -2208,7 +2208,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   aspect-ratio: 2 / 3;
   background:
     linear-gradient(90deg, rgba(72, 48, 30, .22) 0%, rgba(72, 48, 30, .08) 2.4%, rgba(72, 48, 30, 0) 9%),
-    url('login-bg.jpg?v=4.8.21') right center / cover no-repeat !important;
+    url('login-bg.jpg?v=4.8.22') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 3.2%);
   mask-image: linear-gradient(90deg, transparent 0, #000 3.2%);
   filter: drop-shadow(-18px 0 34px rgba(70, 45, 25, .22));
@@ -2221,7 +2221,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
     linear-gradient(115deg, #f4eee3 0%, #ebe1d3 48%, #e2d4c6 100%) !important;
 }
 .login-art {
-  background: url('login-bg.jpg?v=4.8.21') right center / cover no-repeat !important;
+  background: url('login-bg.jpg?v=4.8.22') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .22) 7%, rgba(0, 0, 0, .62) 16%, #000 27%);
   mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .22) 7%, rgba(0, 0, 0, .62) 16%, #000 27%);
   filter: none;
@@ -2271,7 +2271,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   top: 38%;
   left: 0; right: 0;
   bottom: 86px;
-  background: url('workbench-corner-soft.png?v=4.8.21') center bottom / 116% auto no-repeat !important;
+  background: url('workbench-corner-soft.png?v=4.8.22') center bottom / 116% auto no-repeat !important;
   -webkit-mask-image: none !important;
   mask-image: none !important;
   filter: saturate(.98) brightness(1.02) drop-shadow(0 10px 16px rgba(65, 125, 122, .16)) !important;
@@ -2279,7 +2279,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 @media (max-height: 820px) {
   .app .sidebar::before {
     bottom: 80px;
-    background: url('workbench-corner-soft.png?v=4.8.21') center bottom / 108% auto no-repeat !important;
+    background: url('workbench-corner-soft.png?v=4.8.22') center bottom / 108% auto no-repeat !important;
   }
 }
 .app .wb-chat,
@@ -2323,7 +2323,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
 }
 .login-art {
   aspect-ratio: 1001 / 1572;
-  background: url('login-bg.jpg?v=4.8.21') right center / cover no-repeat !important;
+  background: url('login-bg.jpg?v=4.8.22') right center / cover no-repeat !important;
   -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .06) 5%, rgba(0, 0, 0, .24) 11%, rgba(0, 0, 0, .55) 17%, rgba(0, 0, 0, .84) 23%, #000 30%);
   mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .06) 5%, rgba(0, 0, 0, .24) 11%, rgba(0, 0, 0, .55) 17%, rgba(0, 0, 0, .84) 23%, #000 30%);
   filter: none;
@@ -2357,7 +2357,7 @@ html.mobile .app .main::before { left: 0 !important; background-size: auto 60vh;
   width: auto !important;
   height: min(64vh, 540px) !important;
   z-index: -1 !important;
-  background: url('proposal-hk-bg.jpg?v=4.8.21') right bottom / cover no-repeat !important;
+  background: url('proposal-hk-bg.jpg?v=4.8.22') right bottom / cover no-repeat !important;
   -webkit-mask-image:
     linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .10) 4%, rgba(0, 0, 0, .42) 10%, rgba(0, 0, 0, .78) 17%, rgba(0, 0, 0, .95) 24%, #000 30%),
     linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .12) 4%, rgba(0, 0, 0, .46) 10%, rgba(0, 0, 0, .82) 17%, rgba(0, 0, 0, .96) 24%, #000 30%);
@@ -2546,13 +2546,13 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
   backdrop-filter: blur(16px) saturate(1.30) !important;
 }
 
-/* ==================== v4.8.21 侧栏品牌（logo + Zeto工作智能体）调大 ==================== */
+/* ==================== v4.8.22 侧栏品牌（logo + Zeto工作智能体）调大 ==================== */
 .app .sidebar .brand { padding: 18px 16px 16px; }
 .app .sidebar .brand-mark { gap: 10px; }
 .app .sidebar .logo { height: 34px; }
 .app .sidebar .brand .brand-name { font-size: 17px; font-weight: 700; letter-spacing: .01em; }
 
-/* ==================== v4.8.21 页面文字统一改为黑色（深色/彩色底上的白字保留；海报 .zposter 不受影响） ==================== */
+/* ==================== v4.8.22 页面文字统一改为黑色（深色/彩色底上的白字保留；海报 .zposter 不受影响） ==================== */
 .app, .app *,
 .modal .modal-h, .modal .modal-h *,
 .modal .modal-b *:not(.zposter):not(.zposter *),
@@ -2573,7 +2573,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 .modal .btn.primary, .modal .btn.primary:hover,
 .modal .btn.gold { color: #fff !important; }
 
-/* ==================== v4.8.21 界面视觉优化：画布光晕 / 标题层级 / 玻璃质感 / 细节打磨 ==================== */
+/* ==================== v4.8.22 界面视觉优化：画布光晕 / 标题层级 / 玻璃质感 / 细节打磨 ==================== */
 /* 1) 主画布：薄荷青 + 草绿双光晕，内容更“透气” */
 .app .main {
   background:
@@ -2653,7 +2653,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 ::-webkit-scrollbar-thumb:hover { background: #8bcfc8; border: 3px solid transparent; background-clip: padding-box; }
 .app :focus-visible, .modal :focus-visible { outline: 2px solid rgba(32, 176, 166, .6); outline-offset: 2px; }
 
-/* ==================== v4.8.21 按反馈微调：卡片更透、光晕更淡、标题更大 ==================== */
+/* ==================== v4.8.22 按反馈微调：卡片更透、光晕更淡、标题更大 ==================== */
 /* 1) 光晕减淡约四成，画布更干净 */
 .app .main {
   background:
@@ -2683,7 +2683,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 .app #page .card-h .sub { font-size: 12.5px; }
 .modal-h h3 { font-size: 18.5px; }
 
-/* ==================== v4.8.21 淡蓝色系（雾蓝 / 浅天蓝，低饱和高明度；文字仍全黑） ==================== */
+/* ==================== v4.8.22 淡蓝色系（雾蓝 / 浅天蓝，低饱和高明度；文字仍全黑） ==================== */
 :root {
   --red: #5b9fe0; --red-2: #4a8fd4; --red-soft: #e8f3fd; --red-line: #c5e0f7;
   --gold: #7ab6ee; --gold-soft: #e8f3fd;
@@ -2755,7 +2755,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 ::-webkit-scrollbar-thumb:hover { background: #9cc6ee; border: 3px solid transparent; background-clip: padding-box; }
 .app :focus-visible, .modal :focus-visible { outline-color: rgba(100, 160, 225, .68); }
 
-/* ==================== v4.8.21 金融情报「关键信号」标签用颜色（淡蓝色系呼应） ==================== */
+/* ==================== v4.8.22 金融情报「关键信号」标签用颜色（淡蓝色系呼应） ==================== */
 .app #page .card .md .imp,
 .app .md .imp {
   background: linear-gradient(90deg, rgba(230, 243, 253, .78) 0%, rgba(240, 248, 255, .46) 100%) !important;
@@ -2772,7 +2772,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
   margin-bottom: 5px;
 }
 
-/* ==================== v4.8.21 对话框颜色调亮（整体更白更通透，去掉偏灰偏青的暗调） ==================== */
+/* ==================== v4.8.22 对话框颜色调亮（整体更白更通透，去掉偏灰偏青的暗调） ==================== */
 .modal,
 .modal.wide,
 .modal.tall {
@@ -2791,7 +2791,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 .modal .pdf-frame { background: rgba(255, 255, 255, .66) !important; }
 .modal-backdrop { background: rgba(70, 110, 150, .12) !important; }
 
-/* ==================== v4.8.21 工作台右列：去掉横向滚动条、卡片底部与左列对齐 ==================== */
+/* ==================== v4.8.22 工作台右列：去掉横向滚动条、卡片底部与左列对齐 ==================== */
 .app .wb-side {
   overflow-x: hidden !important;
   overflow-y: auto !important;
@@ -2807,7 +2807,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 .app .wb-side .row { min-width: 0; }
 .app .wb-side .wb-out-link { min-width: 0; }
 
-/* ==================== v4.8.21 金融情报「★ 每日精髓提炼」标题用颜色（淡蓝系主色） ==================== */
+/* ==================== v4.8.22 金融情报「★ 每日精髓提炼」标题用颜色（淡蓝系主色） ==================== */
 .app #page .card .intel-digest .intel-digest-h,
 .app .intel-digest .intel-digest-h {
   color: #1f6fc4 !important;
@@ -2821,7 +2821,7 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 .app #page .card .intel-digest .intel-digest-h .tiny,
 .app .intel-digest .intel-digest-h .tiny { color: #7c93a8 !important; }
 
-/* ==================== v4.8.21 顶栏账号菜单箭头放大：蓝色圆形按钮，打开时上翻 ==================== */
+/* ==================== v4.8.22 顶栏账号菜单箭头放大：蓝色圆形按钮，打开时上翻 ==================== */
 .app .user-chip { gap: 8px; }
 .app .user-chip .caret {
   width: 26px; height: 26px; flex: none;
@@ -2841,14 +2841,33 @@ html.mobile .mtabs a .ico svg { width: 22px; height: 22px; }
 }
 .app .user-chip[aria-expanded="true"] .caret { transform: rotate(180deg); }
 
-/* ==================== v4.8.21 账号菜单箭头由文字 ▾ 换成 SVG 图标（描边线条，更清晰） ==================== */
+/* ==================== v4.8.22 账号菜单箭头由文字 ▾ 换成 SVG 图标（描边线条，更清晰） ==================== */
 .app .user-chip .caret { padding-bottom: 0; }
 .app .user-chip .caret svg { display: block; width: 14px; height: 14px; fill: none; stroke: #1f6fc4 !important; stroke-width: 3; }
 
-/* ==================== v4.8.21 金融情报「每日精髓提炼」色块加重（淡蓝底更实、蓝色描边） ==================== */
+/* ==================== v4.8.22 金融情报「每日精髓提炼」色块加重（淡蓝底更实、蓝色描边） ==================== */
 .app #page .card .intel-digest,
 .app .intel-digest {
   background: linear-gradient(135deg, rgba(206, 230, 252, .92) 0%, rgba(224, 241, 253, .80) 100%) !important;
   border: 1px solid rgba(120, 170, 230, .42) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 8px 20px -16px rgba(70, 130, 180, .5);
+}
+
+/* ==================== v4.8.22 知识库资料目录（文件名框）加重：蓝色描边 + 淡蓝实底 + 轻投影 ==================== */
+.app #page .card .kb-folder,
+.app .kb-folders .kb-folder {
+  background: linear-gradient(160deg, rgba(234, 244, 254, .92) 0%, rgba(244, 250, 255, .82) 100%) !important;
+  border: 1px solid rgba(110, 165, 228, .45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 4px 10px -8px rgba(70, 130, 180, .5);
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+.app #page .card .kb-folder .kb-folder-name,
+.app .kb-folders .kb-folder .kb-folder-name { font-weight: 700; }
+.app #page .card .kb-folder .kb-folder-n,
+.app .kb-folders .kb-folder .kb-folder-n { color: #4a7ba6 !important; }
+.app #page .card .kb-folder:hover,
+.app .kb-folders .kb-folder:hover {
+  background: linear-gradient(160deg, rgba(215, 234, 253, .96) 0%, rgba(232, 244, 255, .9) 100%) !important;
+  border-color: rgba(79, 150, 220, .75) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 6px 14px -8px rgba(70, 130, 180, .6);
 }
