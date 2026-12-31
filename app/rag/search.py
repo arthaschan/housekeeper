@@ -39,7 +39,9 @@ PATH_BOOST = float(config._env("PATH_BOOST", "0.35"))
 #: 让标题明确点名该产品的专属资料排在前面，同时保留通用条款间的相对排序
 ALIAS_GENERIC_FACTOR = float(config._env("ALIAS_GENERIC_FACTOR", "0.75"))
 OUT_FOLDER_FACTOR = float(config._env("OUT_FOLDER_FACTOR", "0.55"))
-FOLDER_CHUNK_LIMIT = int(config._env("FOLDER_CHUNK_LIMIT", "600"))
+FOLDER_CHUNK_LIMIT = int(config._env("FOLDER_CHUNK_LIMIT", "4000"))
+#: 目录型提问中每篇原始文档最多进入 top_k 的块数，防止长保单契约霸占引用名额
+FOLDER_PER_DOC = int(config._env("FOLDER_PER_DOC", "2"))
 
 #: 新人常用口语 → 资料里的书面说法。只用于「召回」，绝不作为答案依据：
 #: 新手会问「客户说怕锁太久怎么回应」，讲义却写成「流动性 / 现金价值 / 异议处理」。
@@ -495,6 +497,21 @@ def retrieve(
         )
 
     scored.sort(key=lambda x: -x["score"])
+    if folder:
+        # 目录内长保单契约常把每个块都刷到 1.0，按入库顺序直接截断会让同一篇
+        # 旧契约占满 top_k，回答层的 dedupe(per_doc=2) 则把引用名额锁死在它上面，
+        # 同目录的小册子 / 助销配套永远出不来。先按文档限额，保证来源多样性。
+        per_doc: Counter = Counter()
+        out: list[dict] = []
+        for h in scored:
+            if h.get("folder_hit"):
+                if per_doc[h["doc_id"]] >= FOLDER_PER_DOC:
+                    continue
+                per_doc[h["doc_id"]] += 1
+            out.append(h)
+            if len(out) >= top_k:
+                break
+        return out
     return scored[:top_k]
 
 
