@@ -318,3 +318,38 @@ systemctl is-active housekeeper
 | 服务状态 / 全量测试 | `housekeeper active`；`172 passed` |
 
 **已知边界**：`助銷配套/(2024年4月) Proposition全攻略 (繁體中文).pdf`（2,526,056 字节）为纯扫描件，本机未安装 `rapidocr_onnxruntime`，未做 OCR，因此原件已上传但暂未建立文档关联；后续可按 `scripts/ocr_scans.py` 补 OCR 后用 `data/avpu_supplement.json` 的 `skipped` 条目一键补关联。
+
+---
+
+## 2026-12-31 复盘：补录完成后网页端仍只出 2 篇保单契约
+
+### 现象与定位
+
+补录数据确已上线（`/api/health` `docs: 9345`，AVPU 附加契约目录 49 篇 / 标题含 AVPU+附加契約 127 篇），但网页端提问
+「AIA自願醫保尊耀計劃(AVPU)(附加契約) 產品小冊子 保單契約 助銷配套」仍回答「没有产品小册子、助销配套」，引用仅 2 篇旧保单契约。
+
+两层原因：
+
+1. **服务器代码版本未对齐**：线上 `/opt/housekeeper` 的 git HEAD 停在 `f9d903e`，工作副本虽有 12-30 的手工修改（未提交），但与 GitHub `main` 的 `14aef9e` 不一致，且未重启 uvicorn。已执行 `git fetch origin main && git reset --hard origin/main && systemctl restart housekeeper` 对齐。
+2. **目录内引用垄断（真正根因）**：对齐后 `folder_hit=True`，目录定向召回已命中 49 篇，但 2 篇旧保单契约把所有块刷到饱和分 1.0，按入库顺序霸占前排；回答层 `dedupe(per_doc=2)` 又把 4 个引用名额全锁在这 2 篇上。此前直接调 `retrieve(..., kinds=["training"])` 看似正常，是因为 SQL 走不同索引、恰好返回了中含助销配套的前 600 块，而 `answer()` 传 `space_ids` 时返回顺序不同。
+
+### 修复（提交 `887d66d`、`0df3520`）
+
+| 参数 / 逻辑 | 作用 |
+|---|---|
+| `FOLDER_CHUNK_LIMIT` 600 → **4000** | 49 篇目录 2,699 块不再被截断（可用环境变量调） |
+| `FOLDER_PER_DOC=2` | 目录内每篇原始文档最多 2 块进入 `top_k`，防止单篇长契约占满引用 |
+| `FOLDER_PER_SUBDIR=2` | 每个子目录类型（保單契約 / 助銷配套 / 產品小冊子…）最多 2 块 |
+| `_subdir_relevance()` | 提问点名「产品小册子 / 保单契约 / 助销配套」时，对应子目录类型优先排序 |
+
+新增回归测试 `tests/test_path_recall.py::test_folder_query_does_not_let_long_policies_monopolize`。
+
+### 最终线上验收（2026-12-31，commit `0df3520`）
+
+- HTTP `/api/chat` 返回 6 条引用，覆盖 `保單契約`、`助銷配套`、`產品小冊子 _ 宣傳單張`、`產品内容` 四类原始文档；
+- 回答正文明确列出「保单契约（2024年4月）、助销配套（2024年7月／2025年10月更新）、相近宣传单张（2019年4月）、产品内容页」，带 `[1]`–`[6]` 出处；
+- 服务器 `.venv/bin/python -m pytest -q`：**181 passed**；`housekeeper active`。
+
+**内容事实说明**：该目录内 `產品小冊子 _ 宣傳單張` 子目录实际只有「出院免找數服務（適用於澳門）」等单张，没有 AVPU 主产品小册子（主小册子归在「基本計劃」目录）；检索已无遗漏，回答中「没有产品小册子本身」属于源资料真实情况。
+
+**运维记录**：服务器 SSH 偶发卡在 `SSH2_MSG_KEX_ECDH_REPLY`，使用 `-o KexAlgorithms=curve25519-sha256` 可稳定绕开。
