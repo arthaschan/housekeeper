@@ -19,7 +19,7 @@ from app import config
 from app.core.security import User, doc_acl_clause
 from app.db import q
 from app.rag.embed import cosine, embed_one, from_blob, tokenize
-from app.rag.path_index import match_folders
+from app.rag.path_index import match_folders, norm_path
 from app.rag.zh import normalize_for_match, to_traditional
 
 K1 = 1.5
@@ -40,8 +40,31 @@ PATH_BOOST = float(config._env("PATH_BOOST", "0.35"))
 ALIAS_GENERIC_FACTOR = float(config._env("ALIAS_GENERIC_FACTOR", "0.75"))
 OUT_FOLDER_FACTOR = float(config._env("OUT_FOLDER_FACTOR", "0.55"))
 FOLDER_CHUNK_LIMIT = int(config._env("FOLDER_CHUNK_LIMIT", "4000"))
-#: 目录型提问中每篇原始文档最多进入 top_k 的块数，防止长保单契约霸占引用名额
+#: 目录型提问中每篇原始文档 / 每个子目录类型最多进入 top_k 的块数，
+#: 防止长保单契约霸占引用名额，让小册子 / 助销配套等原始资料都能出现
 FOLDER_PER_DOC = int(config._env("FOLDER_PER_DOC", "2"))
+FOLDER_PER_SUBDIR = int(config._env("FOLDER_PER_SUBDIR", "2"))
+
+#: 常见文件类型词：提问点名「产品小册子 / 保单契约 / 助销配套」时据此优先展示同类
+_SUBDIR_LABELS = tuple(
+    norm_path(x) for x in (
+        "保單契約", "助銷配套", "產品小冊子", "宣傳單張", "產品內容", "產品資料冊", "通告",
+    )
+)
+
+
+def _subdir_key(title: str) -> str:
+    """标题中 `__` 后的第一层子目录（规范化），用于按文件类型分散引用。"""
+    parts = (title or "").split("__")
+    return norm_path(parts[1]) if len(parts) >= 2 else ""
+
+
+def _subdir_relevance(title: str, qn: str) -> int:
+    """该文档所属子目录类型是否被提问点名（命中的类型词个数）。"""
+    key = _subdir_key(title)
+    if not key or not qn:
+        return 0
+    return sum(1 for lab in _SUBDIR_LABELS if lab and lab in key and lab in qn)
 
 #: 新人常用口语 → 资料里的书面说法。只用于「召回」，绝不作为答案依据：
 #: 新手会问「客户说怕锁太久怎么回应」，讲义却写成「流动性 / 现金价值 / 异议处理」。
@@ -496,22 +519,31 @@ def retrieve(
             }
         )
 
-    scored.sort(key=lambda x: -x["score"])
     if folder:
-        # 目录内长保单契约常把每个块都刷到 1.0，按入库顺序直接截断会让同一篇
-        # 旧契约占满 top_k，回答层的 dedupe(per_doc=2) 则把引用名额锁死在它上面，
-        # 同目录的小册子 / 助销配套永远出不来。先按文档限额，保证来源多样性。
+        qn = norm_path(s_core)
+        # 目录内长保单契约常把每个块都刷到 1.0，若按入库顺序直接截断，
+        # 同一篇旧契约会占满引用名额，同目录的小册子 / 助销配套永远出不来。
+        # 先按「提问点名的文件类型」再按相关度排序，并对文档和子目录类型双重限额。
+        scored.sort(key=lambda h: (
+            2 if h.get("folder_hit") else 0,
+            _subdir_relevance(h["title"], qn) if h.get("folder_hit") else 0,
+            h["score"],
+        ), reverse=True)
         per_doc: Counter = Counter()
+        per_subdir: Counter = Counter()
         out: list[dict] = []
         for h in scored:
             if h.get("folder_hit"):
-                if per_doc[h["doc_id"]] >= FOLDER_PER_DOC:
+                sub = _subdir_key(h["title"])
+                if per_doc[h["doc_id"]] >= FOLDER_PER_DOC or per_subdir[sub] >= FOLDER_PER_SUBDIR:
                     continue
                 per_doc[h["doc_id"]] += 1
+                per_subdir[sub] += 1
             out.append(h)
             if len(out) >= top_k:
                 break
         return out
+    scored.sort(key=lambda x: -x["score"])
     return scored[:top_k]
 
 
