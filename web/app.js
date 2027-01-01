@@ -202,7 +202,15 @@ const BASE_PATH = (() => {
   return (p.length > 1 && p.endsWith('/')) ? p.replace(/\/+$/, '') : '';
 })();
 let ROUTE_SEQ = 0;
-async function api(path, { method = 'GET', body, raw, blob } = {}) {
+const _hant = (s) => (UI_LANG === 'zh-Hant' ? _zhS2T(s) : s);
+function friendlyChatFail(status, isAbort = false) {
+  if (isAbort) return _hant('回答等待时间过长，已自动停止，请重试或把问题说得更具体些。');
+  if (status === 502 || status === 504 || status === 408 || status === 0) {
+    return _hant('回答耗时较长，连接被中断了，请重试一次；若仍失败，可把问题说得更具体些。');
+  }
+  return '';
+}
+async function api(path, { method = 'GET', body, raw, blob, signal } = {}) {
   if (BASE_PATH && path.startsWith('/')) path = BASE_PATH + path;
   const seq = ROUTE_SEQ;
   const fail = (msg, status) => {
@@ -211,16 +219,19 @@ async function api(path, { method = 'GET', body, raw, blob } = {}) {
     err.status = status || 0;
     return err;
   };
+  const isChat = path === '/api/chat' || path.endsWith('/api/chat');
   const headers = {};
   if (S.token) headers['X-WS-Token'] = S.token;
   if (body && !raw) headers['Content-Type'] = 'application/json';
   let res;
   try {
     res = await fetch(path, {
-      method, headers, body: raw ? body : (body ? JSON.stringify(body) : undefined),
+      method, headers, body: raw ? body : (body ? JSON.stringify(body) : undefined), signal,
     });
   } catch (e) {
-    throw fail((e && e.message) || '请求失败，请检查网络后重试', 0);
+    const isAbort = (e && e.name === 'AbortError') || (signal && signal.aborted);
+    const tip = isChat ? friendlyChatFail(0, isAbort) : '';
+    throw fail(tip || (e && e.message) || '请求失败，请检查网络后重试', 0);
   }
   if (res.status === 401) {
     S.token = ''; localStorage.removeItem('ws_token');
@@ -233,7 +244,9 @@ async function api(path, { method = 'GET', body, raw, blob } = {}) {
   try { data = ct.includes('application/json') ? await res.json() : await res.text(); } catch (_) { data = null; }
   if (!res.ok) {
     const detail = (data && data.detail) || (typeof data === 'string' ? data.trim() : '');
-    throw fail(typeof detail === 'string' ? detail : JSON.stringify(detail), res.status);
+    const rawMsg = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    const tip = isChat ? friendlyChatFail(res.status) : '';
+    throw fail(tip || rawMsg, res.status);
   }
   return data;
 }
@@ -828,17 +841,30 @@ function bindChat(form, input, log, store = null, opts = {}) {
     log.scrollTop = log.scrollHeight;
     const send = form.querySelector('button[type="submit"]');
     if (send) send.disabled = true;
-    // 等待超过 6 秒还没回：提示可能正在排队（问答并发保护下会有短暂排队）
-    const waitTip = setTimeout(() => {
+    const setWait = (msg) => {
       const typing = holder.querySelector('.cx-body .cx-typing');
-      if (typing && !holder.querySelector('.cx-wait')) {
-        typing.insertAdjacentHTML('afterend', '<span class="cx-wait">当前提问较多，正在排队，请稍候…</span>');
+      if (!typing) return;
+      let tip = holder.querySelector('.cx-wait');
+      if (!tip) {
+        typing.insertAdjacentHTML('afterend', '<span class="cx-wait"></span>');
+        tip = holder.querySelector('.cx-wait');
       }
+      tip.textContent = msg;
+    };
+    // 等待超过 6 秒：可能正在排队（问答并发保护下会有短暂排队）
+    const waitTip = setTimeout(() => {
+      setWait(_hant('当前提问较多，正在排队，请稍候…'));
     }, 6000);
+    // AI 整理资料本来就慢：超过 20 秒换上更明确的提示，避免用户以为卡死而重复发送
+    const slowTip = setTimeout(() => {
+      setWait(_hant('正在检索并整理较多资料，回答通常需要 20–40 秒，请稍候，无需重复发送…'));
+    }, 20000);
+    const ctrl = new AbortController();
+    const hardStop = setTimeout(() => ctrl.abort(), 120000);
     try {
       const body = { question: q, locale: UI_LANG === 'zh-Hant' ? 'zh-hant' : 'zh-hans' };
       if (opts.mode) body.mode = opts.mode();
-      const r = await api('/api/chat', { method: 'POST', body });
+      const r = await api('/api/chat', { method: 'POST', body, signal: ctrl.signal });
       const inner = renderAnswer(r);
       const extra = r.refused ? 'refused' : '';
       holder.className = 'cx-msg ai' + (extra ? ' ' + extra : '');
@@ -848,6 +874,8 @@ function bindChat(form, input, log, store = null, opts = {}) {
       holder.innerHTML = `<div class="asst-av">云</div><div class="cx-body"><span class="cx-err">${esc(e.message)}</span></div>`;
     }
     clearTimeout(waitTip);
+    clearTimeout(slowTip);
+    clearTimeout(hardStop);
     if (send) send.disabled = false;
     busy = false;
     log.scrollTop = log.scrollHeight;

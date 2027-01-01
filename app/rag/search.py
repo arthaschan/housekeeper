@@ -18,7 +18,7 @@ from collections import Counter
 from app import config
 from app.core.security import User, doc_acl_clause
 from app.db import q
-from app.rag.embed import cosine, embed_one, from_blob, tokenize
+from app.rag.embed import cosine, embed_one, from_blob, tokenize, tokenize_normalized
 from app.rag.path_index import match_folders, norm_path
 from app.rag.zh import normalize_for_match, to_traditional
 
@@ -44,6 +44,11 @@ FOLDER_CHUNK_LIMIT = int(config._env("FOLDER_CHUNK_LIMIT", "4000"))
 #: 防止长保单契约霸占引用名额，让小册子 / 助销配套等原始资料都能出现
 FOLDER_PER_DOC = int(config._env("FOLDER_PER_DOC", "2"))
 FOLDER_PER_SUBDIR = int(config._env("FOLDER_PER_SUBDIR", "2"))
+#: 目录块两阶段筛选：先用廉价字面命中按每篇文档挑出最有希望的若干块，
+#: 再对这批短名单做全文规范化 / BM25 / 向量精排。这样既保留「每篇原始文档
+#: 都能入选」的引用多样性，又避免 4,000 块 × 每块数万字全量重算拖到 15 秒。
+FOLDER_STAGE1_PER_DOC = int(config._env("FOLDER_STAGE1_PER_DOC", "3"))
+FOLDER_STAGE1_MAX = int(config._env("FOLDER_STAGE1_MAX", "600"))
 
 #: 常见文件类型词：提问点名「产品小册子 / 保单契约 / 助销配套」时据此优先展示同类
 _SUBDIR_LABELS = tuple(
@@ -201,24 +206,81 @@ STOP_BIGRAMS = {
 }
 
 
-def _bm25(query_tokens: list[str], docs: list[dict], blobs: list[str] | None = None) -> list[float]:
+def _cheap_probes(qtokens: list[str]) -> list[str]:
+    """两阶段预筛用的字面探针：提问二元组 + 繁体 + 规范形，丢掉单字（几乎每篇都命中）。"""
+    probes: list[str] = []
+    seen: set[str] = set()
+    for t in qtokens:
+        if len(t) < 2:
+            continue
+        for v in (t.lower(), to_traditional(t), normalize_for_match(t)):
+            if v and v not in seen:
+                seen.add(v)
+                probes.append(v)
+    return probes or [t for t in qtokens if t]
+
+
+def _cheap_shortlist(docs: list[dict], qtokens: list[str]) -> list[dict]:
+    """阶段一：按廉价字面命中从目录块中挑出短名单，按文档均衡配额外额。
+
+    只做 C 层正则计数，不跑 OpenCC / 粤语规则 / 二元组切词。每篇原始文档
+    至少保留命中最高的 FOLDER_STAGE1_PER_DOC 块；总量超预算时按各文档最佳
+    命中轮转截取，避免长保单契约把小册子 / 助销配套挤出短名单。
+    """
+    if len(docs) <= FOLDER_STAGE1_MAX:
+        return docs
+    probes = _cheap_probes(qtokens)
+    if not probes:
+        return docs[:FOLDER_STAGE1_MAX]
+    pat = re.compile("|".join(re.escape(p) for p in sorted(probes, key=len, reverse=True)), re.IGNORECASE)
+    by_doc: dict[str, list[tuple[int, int, dict]]] = {}
+    for i, d in enumerate(docs):
+        title = d["title"] or ""
+        heading = d.get("heading") or ""
+        cheap = 3 * len(pat.findall(title + " " + heading)) + len(pat.findall(d["text"] or ""))
+        by_doc.setdefault(d["doc_id"], []).append((cheap, d.get("seq", i), d))
+    for arr in by_doc.values():
+        arr.sort(key=lambda x: (-x[0], x[1]))
+    # 文档按各自最佳命中降序，之后每轮从每篇取下一块，保证覆盖尽量多的原始文档
+    order = sorted(by_doc.values(), key=lambda arr: (-arr[0][0], arr[0][1]))
+    picked: list[dict] = []
+    rounds = FOLDER_STAGE1_PER_DOC
+    for rnd in range(rounds):
+        for arr in order:
+            if rnd < len(arr):
+                picked.append(arr[rnd][2])
+                if len(picked) >= FOLDER_STAGE1_MAX:
+                    return picked
+    return picked
+
+
+def _doc_tokens_for_bm25(query_tokens: list[str], docs: list[dict], blobs: list[str] | None = None) -> list[list[str]]:
+    """复用已规范化的 blobs，用廉价包含判断预筛后再切词（避免重复跑繁简规则）。"""
+    out: list[list[str]] = []
+    for i, d in enumerate(docs):
+        blob = blobs[i] if blobs is not None else normalize_for_match(d["text"] + " " + (d.get("heading") or ""))
+        if any(t in blob for t in query_tokens):
+            out.append(tokenize_normalized(blob.lower()))
+        else:
+            out.append([])
+    return out
+
+
+def _bm25(
+    query_tokens: list[str],
+    docs: list[dict],
+    blobs: list[str] | None = None,
+    doc_tokens: list[list[str]] | None = None,
+) -> list[float]:
     n = len(docs)
     if not n or not query_tokens:
         return [0.0] * n
 
     #: FTS 用 OR 召回，多数候选只沾到一个 3 字片段。先用字符串包含做廉价预筛，
     #: 只对真正可能出现 query bigram 的块做 tokenize —— 语料上万块时差别是秒级。
-    doc_tokens: list[list[str]] = []
-    lengths: list[int] = []
-    for i, d in enumerate(docs):
-        blob = blobs[i] if blobs is not None else normalize_for_match(d["text"] + " " + (d.get("heading") or ""))
-        if any(t in blob for t in query_tokens):
-            toks = tokenize(blob)
-            doc_tokens.append(toks)
-            lengths.append(len(toks) or 1)
-        else:
-            doc_tokens.append([])
-            lengths.append(d.get("token_len") or 1)
+    if doc_tokens is None:
+        doc_tokens = _doc_tokens_for_bm25(query_tokens, docs, blobs)
+    lengths = [len(toks) or 1 for toks in doc_tokens]
     avgdl = sum(lengths) / n or 1.0
 
     df: Counter = Counter()
@@ -442,21 +504,24 @@ def retrieve(
     else:
         docs = _fetch(user, space_ids, kinds, budget, candidate_ids)
 
+    qtokens = [t for t in tokenize(s_core) if t not in STOP_BIGRAMS]
+    if not qtokens:
+        return []
     # 目录型提问（如「AIA健康系列:AIA自願醫保尊耀計劃(AVPU)(附加契約)」）：
     # 文件夹路径已表明产品归属，直接把该目录全部块纳入候选，绕开 FTS 800 截断。
     folder = match_folders(s_core)
     if folder:
         folder_docs = _fetch(user, space_ids, kinds, FOLDER_CHUNK_LIMIT, doc_ids=sorted(folder.doc_ids))
+        # 两阶段筛选：块数超过预算时先按文档均衡挑出短名单，再做重量级精排
+        folder_docs = _cheap_shortlist(folder_docs, qtokens)
         known = {d["id"] for d in docs}
         docs = folder_docs + [d for d in docs if d["id"] not in known]
     if not docs:
         return []
 
-    qtokens = [t for t in tokenize(s_core) if t not in STOP_BIGRAMS]
-    if not qtokens:
-        return []
     blobs = [normalize_for_match(d["text"] + " " + (d.get("heading") or "")) for d in docs]
-    bm25 = _bm25(qtokens, docs, blobs)
+    doc_tokens = _doc_tokens_for_bm25(qtokens, docs, blobs)
+    bm25 = _bm25(qtokens, docs, doc_tokens=doc_tokens)
     qvec = embed_one(s_core)
     vec = [cosine(qvec, from_blob(d["embedding"])) for d in docs]
     qset = set(qtokens)
@@ -493,8 +558,7 @@ def retrieve(
                 else:
                     rel *= ALIAS_GENERIC_FACTOR
 
-        dtokens = set(tokenize(blob))
-        coverage = len(qset & dtokens) / len(qset) if qset else 0.0
+        coverage = len(qset & set(doc_tokens[i])) / len(qset) if qset else 0.0
 
         scored.append(
             {

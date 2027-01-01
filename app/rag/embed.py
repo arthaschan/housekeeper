@@ -19,12 +19,11 @@ _CJK = re.compile(r"[\u4e00-\u9fff]+")
 _ASCII = re.compile(r"[a-zA-Z0-9]+")
 
 
-def tokenize(text: str) -> list[str]:
-    """中文按二元组、英文按词切分。BM25 与哈希向量共用同一套 token。"""
-    if not text:
+def tokenize_normalized(normalized_lower: str) -> list[str]:
+    """对已做过 normalize_for_match().lower() 的文本切词，避免重复跑繁简/粤语规则。"""
+    if not normalized_lower:
         return []
-    # 统一繁简 + 粤语词书面化：文档入库与提问都过同一层，字面才能对上
-    low = normalize_for_match(text).lower()
+    low = normalized_lower
     tokens: list[str] = [m.group() for m in _ASCII.finditer(low)]
     for seg in _CJK.findall(low):
         if len(seg) == 1:
@@ -33,6 +32,12 @@ def tokenize(text: str) -> list[str]:
         tokens.extend(seg[i : i + 2] for i in range(len(seg) - 1))
         tokens.extend(seg)  # 整段也保留，提升专有名词命中
     return tokens
+
+
+def tokenize(text: str) -> list[str]:
+    """中文按二元组、英文按词切分。BM25 与哈希向量共用同一套 token。"""
+    # 统一繁简 + 粤语词书面化：文档入库与提问都过同一层，字面才能对上
+    return tokenize_normalized(normalize_for_match(text).lower() if text else "")
 
 
 def _hash_vector(text: str, dim: int) -> list[float]:
